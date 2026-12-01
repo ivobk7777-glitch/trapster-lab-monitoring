@@ -119,3 +119,49 @@ groups:
                 - evaluator:
                     type: gt
                     params: [0]
+
+      # Log server health (logserver/system/logserver-health.sh pushes a heartbeat every 5 minutes).
+      # Fires when the root disk passes 85 %, or when no heartbeat arrived for 15 minutes, which means
+      # Loki is down or the timer stopped. Added after the 30 Nov 2026 incident: the disk filled up and
+      # Loki stopped storing honeypot events without anyone being told.
+      - uid: logserver-health
+        title: Log server disk or Loki problem
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: Alerting
+        labels:
+          severity: high
+        annotations:
+          summary: 'Log server log-server01 needs attention'
+          description: >-
+            Root disk usage is {{ .Values.B }} percent (alert above 85), or no heartbeat reached Loki in the
+            last 15 minutes (Loki down, or the logserver-health timer stopped). While this lasts, honeypot
+            events may not be stored. On log-server01 run: df -h / and systemctl status loki logserver-health.timer
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: loki
+            model:
+              refId: A
+              queryType: instant
+              expr: max(max_over_time({job="logserver-health"} | json disk_used_pct="disk_used_pct" | unwrap disk_used_pct [15m]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [85]

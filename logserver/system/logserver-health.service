@@ -1,0 +1,7 @@
+[Unit]
+Description=Log server heartbeat: push disk usage to Loki
+After=loki.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/logserver-health.sh

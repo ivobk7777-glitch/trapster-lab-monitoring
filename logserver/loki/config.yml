@@ -7,7 +7,9 @@ server:
   grpc_listen_port: 9096
   # gRPC is only used inside this single process.
   grpc_listen_address: 127.0.0.1
-  log_level: info
+  # warn, not info: at info Loki logs every query and push. On 30 Nov 2026 it wrote 12 million
+  # lines (7.9 GB) to syslog in five hours and filled the disk (see README, "Log server hardening").
+  log_level: warn
 
 common:
   instance_addr: 127.0.0.1

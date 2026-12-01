@@ -27,6 +27,8 @@ Kali (192.168.10.10)  --policy 1-->  FortiGate  -->  Servers segment (VLAN 20)
 | `logserver/grafana/provisioning/alerting/trapster-alerts.yaml` | `/etc/grafana/provisioning/alerting/` | Email alert rule, contact point and notification policy. |
 | `logserver/setup-email-alerts.sh` | log-server01 | Asks for the mail settings, installs the alert rule, restarts Grafana. |
 | `logserver/update-alert-rules.sh` | log-server01 | Reinstalls the alert rules after a repo change, keeping the recipients (no password needed). |
+| `logserver/harden-logserver.sh` | log-server01 | Loki at warn, Loki/Grafana out of syslog, journal capped, disk heartbeat + alert (see "Log server hardening"). |
+| `logserver/system/` | `/etc/rsyslog.d/`, `/etc/systemd/journald.conf.d/`, `/usr/local/sbin/`, `/etc/systemd/system/` | The rsyslog and journald drop-ins and the heartbeat script, service and timer. |
 | `honeypot/install-alloy.sh` | linux-server01 | Installs Grafana Alloy, lets it read the Trapster log, adds weekly log rotation. |
 | `honeypot/config.alloy` | `/etc/alloy/config.alloy` | Tail, parse, label, push. |
 | `honeypot/logrotate-trapster-community` | `/etc/logrotate.d/` | Weekly rotation, 12 copies, copytruncate. |
@@ -266,6 +268,39 @@ version, then run `update-alert-rules.sh` and reinstall the dashboard.
 - If `nftables.service` is enabled and `/etc/nftables.conf` has `flush ruleset`, a
   `systemctl restart nftables` erases the sensor table. `sudo systemctl restart hp-scan-sensor`
   brings it back (the setup script warns when this applies).
+
+## Log server hardening
+
+**Incident (30 Nov to 1 Dec 2026).** The dashboard stopped loading. On log-server01 the root disk was
+100 % full: `/var/log/syslog` had grown to 7.9 GB. Counting its lines per program showed 12.1 million
+from Loki against 115 000 from Grafana; counting per hour showed about 3 500 lines an hour until
+30 Nov 15:00 UTC, then up to 3.3 million an hour until the disk filled at about 20:30. Loki then
+failed at every start (`mkdir /var/lib/loki/...: no space left on device`) and Grafana was restarted
+74 times. Nobody was told. The flooding lines were lost in the cleanup, so the trigger is not proven;
+it started when Kali froze and the lab network dropped out (with the old FortiGate, VM 101, found
+running), most likely a client repeating queries that Loki logged one by one at `info`.
+
+**Recovery:** `apt-get clean`, `journalctl --vacuum-size=200M`, a 20 000-line sample kept in
+`~/syslog-sample-before-cleanup.txt`, `truncate -s 0 /var/log/syslog`, then Loki started (97 log
+lines in its first minute: normal).
+
+**Fix: `sudo bash logserver/harden-logserver.sh`** removes the causes instead of cleaning up again:
+
+1. Loki logs at `warn` (`logserver/loki/config.yml`), so routine queries and pushes are not logged.
+2. `/etc/rsyslog.d/10-honeypot-stack.conf` keeps Loki and Grafana out of `/var/log/syslog`, which
+   has no size cap. Their logs stay in the journal: `journalctl -u loki`, `journalctl -u grafana-server`.
+3. `/etc/systemd/journald.conf.d/50-honeypot-journal-size.conf` caps the journal at 500 MB and
+   always leaves 2 GB free.
+4. A heartbeat (`logserver-health.timer`, every 5 minutes) pushes the disk usage to Loki as
+   `job="logserver-health"`. The rule **Log server disk or Loki problem** (`logserver-health`) emails
+   when the disk passes 85 % or when no heartbeat arrived for 15 minutes (Loki down or timer stopped).
+
+The script backs up the Loki config, restores it if Loki does not come up, refuses an rsyslog
+drop-in that `rsyslogd -N1` rejects, checks that the first heartbeat reached Loki, and installs the
+new rule through `update-alert-rules.sh`. Safe to run again.
+
+Check later: `journalctl -u logserver-health -n 5 --no-pager`, `df -h /`, and in Grafana
+Alerting → Honeypot: three rules.
 
 ## Install
 
