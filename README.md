@@ -241,7 +241,9 @@ version, then run `update-alert-rules.sh` and reinstall the dashboard.
    "Scan packets" above 0, "Events" (Trapster) unchanged, email "Honeypot scanned (packet level)".
 2. Without the browser, on log-server01:
    `curl -sG http://127.0.0.1:3100/loki/api/v1/query --data-urlencode 'query=sum by (logtype) (count_over_time({job="trapster-sensor"}[15m]))'`
-3. `sudo nmap -sN -p 22,80 192.168.20.10`, then `-sF`, then `-sX`: `scan.null`, `scan.fin`, `scan.xmas`.
+3. `sudo nmap -sN -p 22,80 192.168.20.10`, then `-sF`, then `-sX`. **From Kali these never reach the
+   honeypot** (see the FortiGate limitation below): only nmap's host-discovery SYNs show, as `scan.syn`.
+   To see `scan.null`, `scan.fin` and `scan.xmas`, scan from a machine in the Servers segment.
 4. `sudo nmap -sS -p- -T4 192.168.20.10`: "Ports probed" large, packet count capped near
    25 per second; `journalctl --disk-usage` on linux-server01 stays small.
 5. Regression: the `/alerttest` curl still sends "Honeypot touched"; `nmap -sT -sV` still fills
@@ -250,6 +252,13 @@ version, then run `update-alert-rules.sh` and reinstall the dashboard.
 
 **Known limitations.**
 
+- **In this lab, NULL, FIN and Xmas scans from the Users segment are stopped by the FortiGate.** It is
+  a stateful firewall: a TCP packet that does not open a session with a SYN and belongs to no existing
+  session is dropped. Tested on 30 November and 1 December: `nmap -sN/-sF/-sX` from Kali left no sensor
+  line, and `diagnose sniffer packet any 'host 192.168.10.10 and tcp port 22' 4 20` during `nmap -sF`
+  showed the FIN packets on `port2 in` and never on `port3 out`. Through this firewall only SYN scans
+  reach the honeypot, and the sensor catches those (the case of finding N1). The NULL, FIN and Xmas
+  rules still matter for an attacker in the same segment as the appliance, which no firewall separates.
 - Counts are a rate-limited sample, not every packet.
 - ACK scans (`-sA`) are not classified: an ACK-only packet cannot be told apart from stray packets
   of old connections without connection tracking.

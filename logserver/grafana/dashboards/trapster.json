@@ -26,7 +26,7 @@
   },
   "refresh": "30s",
   "schemaVersion": 39,
-  "version": 4,
+  "version": 5,
   "annotations": {
     "list": []
   },
@@ -67,7 +67,7 @@
       "id": 2,
       "type": "stat",
       "title": "Activity in the last hour",
-      "description": "Trapster events plus scan packets in the last 60 minutes, whatever time range is selected. Red means someone touched or scanned the honeypot recently.",
+      "description": "Trapster events plus scan packets in the last 60 minutes before now, even when the dashboard shows another or a fixed time range. Red means someone touched or scanned the honeypot recently.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -124,11 +124,13 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({job=~\"trapster|trapster-sensor\"}[1h]))",
+          "expr": "sum(count_over_time({job=~\"trapster|trapster-sensor\"}[$__range]))",
           "queryType": "instant",
           "refId": "A"
         }
-      ]
+      ],
+      "timeFrom": "1h",
+      "hideTimeOverride": true
     },
     {
       "id": 3,
