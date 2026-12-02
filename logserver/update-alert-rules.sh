@@ -32,7 +32,7 @@ sed "s|__ALERT_EMAIL__|$TO|" "$RULE_SRC" > "$RULE_DEST.tmp"
 grep -qF "addresses: $TO" "$RULE_DEST.tmp" || { rm -f "$RULE_DEST.tmp"; die "could not write the recipients into the rules"; }
 install -o root -g grafana -m 0640 "$RULE_DEST.tmp" "$RULE_DEST"
 rm -f "$RULE_DEST.tmp"
-echo "  rules in file: $(grep -cE '^[[:space:]]*- uid: trapster-' "$RULE_DEST")"
+echo "  alert rules in file: $(grep -cE '^[[:space:]]+title: ' "$RULE_DEST")"
 
 restart_and_check() {
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
@@ -55,5 +55,5 @@ if ! restart_and_check; then
 fi
 
 echo
-echo "Done. In Grafana: Alerting -> Alert rules -> Honeypot -> honeypot lists both rules:"
-echo "  'Honeypot touched' and 'Honeypot scanned (packet level)'."
+echo "Done. In Grafana: Alerting -> Alert rules -> Honeypot -> honeypot lists every rule in the file:"
+grep -E '^[[:space:]]+title: ' "$RULE_DEST" | sed -E 's/^[[:space:]]+title: /  - /'
