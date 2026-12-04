@@ -2,6 +2,12 @@
 {% block title %}Sign in - Honeypot appliance{% endblock %}
 {% block anon_content %}
 <div class="card card--narrow">
+  <div class="brand-mark">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M12 2L3 7v6c0 5.25 3.75 10.07 9 11.25C17.25 23.07 21 18.25 21 13V7l-9-5z"/>
+    </svg>
+    Honeypot appliance
+  </div>
   <h1>Sign in</h1>
   {% if error %}
   <div class="error-box" role="alert">{{ error }}</div>
@@ -12,7 +18,9 @@
     <input id="username" name="username" type="text" required maxlength="32" autocomplete="username" value="{{ username }}">
     <label for="password">Password</label>
     <input id="password" name="password" type="password" required autocomplete="current-password">
-    <button type="submit" class="btn btn-primary">Sign in</button>
+    <div class="actions-row" style="margin-top:1.5rem">
+      <button type="submit" class="btn btn-primary" style="width:100%">Sign in</button>
+    </div>
   </form>
 </div>
 {% endblock %}
