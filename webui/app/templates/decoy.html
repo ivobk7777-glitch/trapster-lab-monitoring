@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Decoy - Honeypot appliance{% endblock %}
+{% block content %}
+<h1>Decoy identity</h1>
+
+{% if error %}
+<div class="error-box" role="alert">{{ error }}</div>
+{% endif %}
+
+<form method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+  <fieldset>
+    <legend>Role</legend>
+    <div class="role-cards">
+      {% for p in personas %}
+      <label class="role-card{% if cfg.decoy.role == p.role %} role-card--selected{% endif %}">
+        <input type="radio" name="role" value="{{ p.role }}"
+               {% if cfg.decoy.role == p.role %}checked{% endif %}
+               onchange="this.form.submit()">
+        <strong>{{ p.title }}</strong>
+        <span>{{ p.description }}</span>
+      </label>
+      {% endfor %}
+      <div class="role-card role-card--disabled">
+        <strong>File Server, NAS</strong>
+        <span>Not available yet</span>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Identity</legend>
+    <div class="form-grid">
+      <label for="hostname">Machine name</label>
+      <input id="hostname" name="hostname" type="text" maxlength="15" value="{{ cfg.decoy.hostname }}" required>
+      <label for="domain">Domain</label>
+      <input id="domain" name="domain" type="text" maxlength="253" value="{{ cfg.decoy.domain }}" required>
+      <label for="address">Decoy address</label>
+      <input id="address" name="address" type="text" value="{{ cfg.decoy.address }}" required placeholder="192.168.10.0/24">
+      <label for="gateway">Gateway</label>
+      <input id="gateway" name="gateway" type="text" value="{{ cfg.decoy.gateway }}" required placeholder="192.168.10.1">
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Services</legend>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Enabled</th>
+          <th>Service</th>
+          <th>Port</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for svc in services %}
+        <tr>
+          <td>
+            <input type="checkbox" name="svc_{{ svc.name }}_on" value="1"
+                   {% if svc.enabled %}checked{% endif %}>
+          </td>
+          <td>{{ svc.label }}</td>
+          <td>
+            <input type="number" name="svc_{{ svc.name }}_port" value="{{ svc.port }}"
+                   class="input-port" min="1" max="65535">
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </fieldset>
+
+  <div class="actions-row">
+    <button type="submit" name="action" value="review" class="btn btn-primary">Review and apply</button>
+  </div>
+</form>
+{% endblock %}

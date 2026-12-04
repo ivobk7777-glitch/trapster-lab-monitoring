@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Advanced - Honeypot appliance{% endblock %}
+{% block content %}
+<h1>Advanced settings</h1>
+<p>These override the role's defaults for individual service settings.</p>
+
+{% if error %}
+<div class="error-box" role="alert">{{ error }}</div>
+{% endif %}
+
+<form method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+  {% for section in sections %}
+  <details {% if section.open %}open{% endif %}>
+    <summary>{{ section.label }}</summary>
+    <div class="form-grid">
+      {% for f in section.fields %}
+      <label for="{{ f.form_name }}">{{ f.label }}</label>
+      {% if f.rule.type == 'enum' %}
+      <select id="{{ f.form_name }}" name="{{ f.form_name }}">
+        {% for opt in f.rule['values'] %}
+        <option value="{{ opt }}" {% if f.value == opt %}selected{% endif %}>{{ SKIN_LABELS.get(opt, opt) }}</option>
+        {% endfor %}
+      </select>
+      {% elif f.rule.type == 'bool' %}
+      <input type="checkbox" id="{{ f.form_name }}" name="{{ f.form_name }}" value="1"
+             {% if f.value %}checked{% endif %}>
+      {% elif f.rule.type == 'name_list' %}
+      <input id="{{ f.form_name }}" name="{{ f.form_name }}" type="text"
+             value="{{ f.value|join(', ') if f.value is iterable and f.value is not string else f.value }}">
+      {% else %}
+      <input id="{{ f.form_name }}" name="{{ f.form_name }}" type="text"
+             value="{{ f.value }}" maxlength="{{ f.rule.get('maxlen', 253) }}">
+      {% endif %}
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+
+  <details>
+    <summary>Scan alerts</summary>
+    <div class="form-grid">
+      <label for="scan_allow_src">Allow list (comma-separated CIDR)</label>
+      <input id="scan_allow_src" name="scan_allow_src" type="text" value="{{ scan_allow }}">
+    </div>
+  </details>
+
+  <details>
+    <summary>VLAN</summary>
+    <div class="form-grid">
+      <label for="vlan">VLAN ID (empty = no VLAN tag)</label>
+      <input id="vlan" name="vlan" type="number" value="{{ vlan }}" min="1" max="4094">
+    </div>
+  </details>
+
+  <div class="actions-row">
+    <button type="submit" name="action" value="review" class="btn btn-primary">Review and apply</button>
+    <button type="submit" name="action" value="reset" class="btn btn-secondary">Reset to the role's defaults</button>
+  </div>
+</form>
+{% endblock %}

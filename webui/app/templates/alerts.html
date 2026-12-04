@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Alerts - Honeypot appliance{% endblock %}
+{% block content %}
+<h1>Alerts</h1>
+
+{% if error %}
+<div class="error-box" role="alert">{{ error }}</div>
+{% endif %}
+
+<form method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+  <fieldset>
+    <legend>Send alerts to</legend>
+    <label for="recipients">Recipients (comma-separated)</label>
+    <input id="recipients" name="recipients" type="text" value="{{ cfg.alerts.recipients|join(', ') }}" placeholder="alerts@example.com, admin@example.com">
+  </fieldset>
+
+  <fieldset>
+    <legend>Mail server</legend>
+    <div class="form-grid">
+      <label for="smtp_host">Server</label>
+      <input id="smtp_host" name="smtp_host" type="text" value="{{ cfg.alerts.smtp_host }}" placeholder="smtp.gmail.com">
+
+      <label>Port</label>
+      <div class="radio-row">
+        <label><input type="radio" name="smtp_port" value="587" {% if cfg.alerts.smtp_port != 465 %}checked{% endif %}> 587 (STARTTLS)</label>
+        <label><input type="radio" name="smtp_port" value="465" {% if cfg.alerts.smtp_port == 465 %}checked{% endif %}> 465 (SSL/TLS)</label>
+      </div>
+
+      <label for="smtp_user">Sign in as</label>
+      <input id="smtp_user" name="smtp_user" type="text" value="{{ cfg.alerts.smtp_user }}">
+
+      <label for="smtp_password">Password</label>
+      <input id="smtp_password" name="smtp_password" type="password" placeholder="Leave empty to keep the stored password">
+    </div>
+  </fieldset>
+
+  {% if test_result %}
+  <div class="{% if test_result.ok %}info-box{% else %}error-box{% endif %}" role="status">
+    {{ test_result.message }}
+  </div>
+  {% endif %}
+
+  <div class="actions-row">
+    <button type="submit" name="action" value="test" class="btn btn-secondary">Send test email</button>
+    <button type="submit" name="action" value="review" class="btn btn-primary">Review and apply</button>
+  </div>
+</form>
+{% endblock %}

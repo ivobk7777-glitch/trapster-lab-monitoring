@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Sign in - Honeypot appliance{% endblock %}
+{% block anon_content %}
+<div class="card card--narrow">
+  <h1>Sign in</h1>
+  {% if error %}
+  <div class="error-box" role="alert">{{ error }}</div>
+  {% endif %}
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label for="username">User name</label>
+    <input id="username" name="username" type="text" required maxlength="32" autocomplete="username" value="{{ username }}">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password">
+    <button type="submit" class="btn btn-primary">Sign in</button>
+  </form>
+</div>
+{% endblock %}

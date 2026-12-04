@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Status - Honeypot appliance{% endblock %}
+{% block content %}
+<h1>Status</h1>
+
+<div class="cards-row">
+  <div class="status-card">
+    <h3>Honeypot state</h3>
+    <p class="status-value status-ok">Listening</p>
+    {% if sample %}<p class="hint">(sample data in dryrun mode)</p>{% endif %}
+  </div>
+  <div class="status-card">
+    <h3>Last hour</h3>
+    <p class="status-value">{% if sample %}42{% else %}&mdash;{% endif %}</p>
+    <p class="hint">contacts</p>
+  </div>
+  <div class="status-card">
+    <h3>Alert email</h3>
+    <p class="status-value">{{ cfg.alerts.recipients|join(', ') or 'Not set' }}</p>
+  </div>
+  <div class="status-card">
+    <h3>Management address</h3>
+    <p class="status-value">{{ cfg.management.get('fallback_address', 'DHCP') }}</p>
+  </div>
+</div>
+
+<h2>Services</h2>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Service</th>
+      <th>Port</th>
+      <th>State</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for svc in services %}
+    <tr>
+      <td>{{ svc.label }}{% if svc.proto %} <span class="badge">{{ svc.proto }}</span>{% endif %}</td>
+      <td>{{ svc.port }}</td>
+      <td><span class="dot dot-green"></span> {{ svc.state }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<div class="actions-row">
+  {% if mode == 'dryrun' %}
+  <span class="hint">Dashboard and test-email buttons are available in live mode.</span>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Review changes - Honeypot appliance{% endblock %}
+{% block content %}
+<h1>Review changes</h1>
+
+{% if no_changes %}
+<div class="info-box">No changes to apply. The settings are already up to date.</div>
+<p><a href="{{ url_for('status') }}">Back to status</a></p>
+{% else %}
+<p>The following files will be changed:</p>
+{% for d in diffs %}
+<details open>
+  <summary>{{ d.name }}</summary>
+  <pre class="diff">{% for line in d.lines %}{{ line }}{% endfor %}</pre>
+</details>
+{% endfor %}
+
+<form method="post" action="{{ url_for('apply_changes') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="actions-row">
+    <button type="submit" class="btn btn-primary">Apply these changes</button>
+    <a href="{{ url_for('status') }}" class="btn btn-secondary">Cancel</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

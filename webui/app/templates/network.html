@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Network - Honeypot appliance{% endblock %}
+{% block content %}
+<h1>Network</h1>
+
+{% if error %}
+<div class="error-box" role="alert">{{ error }}</div>
+{% endif %}
+
+<form method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+  <fieldset>
+    <legend>Management address</legend>
+    <div class="radio-row">
+      <label>
+        <input type="radio" name="mode" value="dhcp_fallback"
+               {% if cfg.management.mode == 'dhcp_fallback' %}checked{% endif %}>
+        DHCP with static fallback
+      </label>
+      <label>
+        <input type="radio" name="mode" value="fixed"
+               {% if cfg.management.mode == 'fixed' %}checked{% endif %}>
+        Fixed address
+      </label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Static / fallback address</legend>
+    <div class="form-grid">
+      <label for="fallback_address">Address</label>
+      <input id="fallback_address" name="fallback_address" type="text"
+             value="{{ cfg.management.fallback_address }}" placeholder="192.168.10.104/24">
+      <label for="fallback_gateway">Gateway</label>
+      <input id="fallback_gateway" name="fallback_gateway" type="text"
+             value="{{ cfg.management.fallback_gateway }}" placeholder="192.168.10.1">
+      <label for="fallback_dns">DNS server</label>
+      <input id="fallback_dns" name="fallback_dns" type="text"
+             value="{{ cfg.management.get('fallback_dns', [])|join(', ') }}" placeholder="8.8.8.8">
+    </div>
+  </fieldset>
+
+  <div class="warning-box">
+    <strong>Careful.</strong> If the new address is wrong, the appliance will be unreachable. In live mode, the appliance waits 60 seconds for you to confirm the new settings. If you do not confirm, it rolls back to the previous address.
+  </div>
+
+  <div class="actions-row">
+    <button type="submit" name="action" value="review" class="btn btn-primary">Review and apply</button>
+  </div>
+</form>
+{% endblock %}

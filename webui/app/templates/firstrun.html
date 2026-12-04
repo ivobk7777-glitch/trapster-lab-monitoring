@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Set up - Honeypot appliance{% endblock %}
+{% block anon_content %}
+<div class="card card--narrow">
+  <h1>Set up the appliance</h1>
+  <p>Create the administrator account. Pick a user name that is not <em>admin</em> or <em>root</em> and a password of at least 15 characters.</p>
+  {% if error %}
+  <div class="error-box" role="alert">{{ error }}</div>
+  {% endif %}
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label for="username">User name</label>
+    <input id="username" name="username" type="text" required maxlength="32" autocomplete="username" value="{{ username }}">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required minlength="15" autocomplete="new-password">
+    <label for="password2">Repeat password</label>
+    <input id="password2" name="password2" type="password" required minlength="15" autocomplete="new-password">
+    <button type="submit" class="btn btn-primary">Save and sign in</button>
+  </form>
+</div>
+{% endblock %}
