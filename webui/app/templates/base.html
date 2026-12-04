@@ -46,9 +46,77 @@
     </main>
   </div>
   {% else %}
-  <main class="content content--center">
-    {% block anon_content %}{% endblock %}
-  </main>
+  <div class="auth-split">
+    <div class="auth-hero">
+      <div class="auth-hero-content">
+        <svg class="auth-illustration" viewBox="0 0 400 420" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- beehive body -->
+          <ellipse cx="240" cy="260" rx="95" ry="20" fill="rgba(0,0,0,0.08)"/>
+          <path d="M180 120 C180 120 160 140 160 180 L160 240 C160 265 195 280 240 280 C285 280 320 265 320 240 L320 180 C320 140 300 120 300 120 Z" fill="#f0c040" stroke="#d4a030" stroke-width="2"/>
+          <path d="M170 155 Q240 145 310 155" stroke="#d4a030" stroke-width="1.5" fill="none"/>
+          <path d="M165 185 Q240 175 315 185" stroke="#d4a030" stroke-width="1.5" fill="none"/>
+          <path d="M163 215 Q240 205 317 215" stroke="#d4a030" stroke-width="1.5" fill="none"/>
+          <path d="M167 245 Q240 235 313 245" stroke="#d4a030" stroke-width="1.5" fill="none"/>
+          <!-- hive top -->
+          <ellipse cx="240" cy="120" rx="60" ry="15" fill="#f0c040" stroke="#d4a030" stroke-width="2"/>
+          <path d="M220 120 L220 95 C220 80 260 80 260 95 L260 120" fill="#f0c040" stroke="#d4a030" stroke-width="2"/>
+          <ellipse cx="240" cy="95" rx="20" ry="8" fill="#f0c040" stroke="#d4a030" stroke-width="2"/>
+          <!-- hacker figure -->
+          <circle cx="105" cy="145" r="30" fill="#1e1b4b"/>
+          <rect x="75" y="175" width="60" height="80" rx="12" fill="#1e1b4b"/>
+          <!-- mask / glasses -->
+          <rect x="82" y="133" width="46" height="16" rx="8" fill="#6c5ce7" opacity="0.9"/>
+          <circle cx="97" cy="141" r="5" fill="rgba(255,255,255,0.9)"/>
+          <circle cx="113" cy="141" r="5" fill="rgba(255,255,255,0.9)"/>
+          <!-- arms -->
+          <path d="M135 195 C155 190 170 200 175 230" stroke="#1e1b4b" stroke-width="12" stroke-linecap="round" fill="none"/>
+          <path d="M75 200 C55 210 45 240 55 260" stroke="#1e1b4b" stroke-width="12" stroke-linecap="round" fill="none"/>
+          <!-- hand touching hive -->
+          <circle cx="175" cy="233" r="10" fill="#fcd5ce"/>
+          <!-- legs -->
+          <path d="M90 255 L80 310" stroke="#1e1b4b" stroke-width="11" stroke-linecap="round"/>
+          <path d="M120 255 L130 310" stroke="#1e1b4b" stroke-width="11" stroke-linecap="round"/>
+          <!-- code window floating -->
+          <rect x="280" y="70" width="90" height="60" rx="6" fill="#2d1b69" stroke="#6c5ce7" stroke-width="1.5"/>
+          <circle cx="291" cy="80" r="3" fill="#e74c3c"/>
+          <circle cx="300" cy="80" r="3" fill="#fdcb6e"/>
+          <circle cx="309" cy="80" r="3" fill="#00b894"/>
+          <rect x="288" y="90" width="35" height="3" rx="1.5" fill="#6c5ce7" opacity="0.7"/>
+          <rect x="288" y="97" width="50" height="3" rx="1.5" fill="#a29bfe" opacity="0.5"/>
+          <rect x="288" y="104" width="25" height="3" rx="1.5" fill="#6c5ce7" opacity="0.7"/>
+          <rect x="288" y="111" width="45" height="3" rx="1.5" fill="#a29bfe" opacity="0.5"/>
+          <!-- password bubble -->
+          <rect x="270" y="155" width="80" height="32" rx="8" fill="#e74c3c"/>
+          <text x="283" y="176" fill="white" font-size="16" font-weight="bold" font-family="monospace">****</text>
+          <polygon points="285,187 295,187 290,197" fill="#e74c3c"/>
+          <!-- bees -->
+          <g transform="translate(300, 50)">
+            <ellipse cx="0" cy="0" rx="8" ry="6" fill="#f0c040" stroke="#d4a030" stroke-width="1"/>
+            <line x1="-3" y1="-3" x2="-3" y2="3" stroke="#1e1b4b" stroke-width="1"/>
+            <line x1="2" y1="-3" x2="2" y2="3" stroke="#1e1b4b" stroke-width="1"/>
+            <ellipse cx="-5" cy="-5" rx="5" ry="3" fill="rgba(255,255,255,0.6)" transform="rotate(-30 -5 -5)"/>
+            <ellipse cx="5" cy="-5" rx="5" ry="3" fill="rgba(255,255,255,0.6)" transform="rotate(30 5 -5)"/>
+          </g>
+          <g transform="translate(185, 85)">
+            <ellipse cx="0" cy="0" rx="7" ry="5" fill="#f0c040" stroke="#d4a030" stroke-width="1"/>
+            <line x1="-2" y1="-2" x2="-2" y2="2" stroke="#1e1b4b" stroke-width="1"/>
+            <line x1="2" y1="-2" x2="2" y2="2" stroke="#1e1b4b" stroke-width="1"/>
+            <ellipse cx="-4" cy="-4" rx="4" ry="2.5" fill="rgba(255,255,255,0.6)" transform="rotate(-30 -4 -4)"/>
+            <ellipse cx="4" cy="-4" rx="4" ry="2.5" fill="rgba(255,255,255,0.6)" transform="rotate(30 4 -4)"/>
+          </g>
+          <!-- sparkles -->
+          <path d="M55 100 L58 92 L61 100 L58 108 Z" fill="rgba(255,255,255,0.6)"/>
+          <path d="M340 200 L342 195 L344 200 L342 205 Z" fill="rgba(255,255,255,0.5)"/>
+          <path d="M150 300 L152 296 L154 300 L152 304 Z" fill="rgba(255,255,255,0.4)"/>
+        </svg>
+        <h2 class="auth-hero-title">Honeypot</h2>
+        <p class="auth-hero-sub">Appliance management</p>
+      </div>
+    </div>
+    <div class="auth-form-side">
+      {% block anon_content %}{% endblock %}
+    </div>
+  </div>
   {% endif %}
 </body>
 </html>
