@@ -105,7 +105,6 @@ body {
 .content {
   flex: 1;
   padding: 2rem 2.5rem;
-  max-width: 920px;
 }
 
 /* ---- auth split layout ---- */
