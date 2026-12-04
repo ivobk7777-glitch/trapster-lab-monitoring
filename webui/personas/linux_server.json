@@ -1,0 +1,88 @@
+{
+  "role": "linux_server",
+  "title": "Linux Server",
+  "description": "A Debian application server: SSH, an Apache web page, rsync backups and a PostgreSQL database. Every banner says Linux.",
+  "selectable": true,
+  "defaults": {
+    "hostname": "app01",
+    "domain": "corp.local"
+  },
+  "services": {
+    "ssh": {
+      "enabled": true,
+      "port": 22,
+      "settings": {
+        "version": "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u7",
+        "banner": "",
+        "users": {}
+      }
+    },
+    "http": {
+      "enabled": true,
+      "port": 80,
+      "settings": {
+        "skin": "default_apache",
+        "basic_auth": false,
+        "username": "admin",
+        "password": "admin"
+      }
+    },
+    "https": {
+      "enabled": true,
+      "port": 443,
+      "settings": {
+        "skin": "default_apache",
+        "basic_auth": false,
+        "username": "admin",
+        "password": "admin",
+        "key": null,
+        "certificate": null,
+        "country_name": null,
+        "state_or_province_name": null,
+        "locality_name": null,
+        "organization_name": null,
+        "common_name": "{fqdn}",
+        "not_valid_before": null,
+        "not_valid_after": null
+      }
+    },
+    "rsync": {
+      "enabled": true,
+      "port": 873,
+      "settings": {
+        "version": "31.0",
+        "modules": [
+          "backup",
+          "www"
+        ]
+      }
+    },
+    "postgres": {
+      "enabled": true,
+      "port": 5432,
+      "settings": {}
+    },
+    "mysql": {
+      "enabled": false,
+      "port": 3306,
+      "settings": {
+        "version": "8.4.3",
+        "auth_plugin": "mysql_native_password"
+      }
+    },
+    "ftp": {
+      "enabled": false,
+      "port": 21,
+      "settings": {
+        "username": null,
+        "password": null,
+        "banner": "(vsFTPd 3.0.3)"
+      }
+    },
+    "snmp": {
+      "enabled": true,
+      "port": 161,
+      "settings": {}
+    }
+  }
+}

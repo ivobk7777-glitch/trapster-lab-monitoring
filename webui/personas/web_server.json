@@ -1,0 +1,17 @@
+{
+  "role": "web_server",
+  "title": "Web Server",
+  "description": "A Windows IIS web server with an HTTPS site and remote desktop. Every banner says Windows Server 2019.",
+  "selectable": true,
+  "defaults": {"hostname": "web01", "domain": "corp.local"},
+  "services": {
+    "http":  {"enabled": true,  "port": 80,   "settings": {"skin": "default_iis", "basic_auth": false, "username": "admin", "password": "admin"}},
+    "https": {"enabled": true,  "port": 443,  "settings": {"skin": "default_iis", "basic_auth": false, "username": "admin", "password": "admin",
+                                                          "key": null, "certificate": null, "country_name": null, "state_or_province_name": null,
+                                                          "locality_name": null, "organization_name": null, "common_name": "{fqdn}",
+                                                          "not_valid_before": null, "not_valid_after": null}},
+    "rdp":   {"enabled": true,  "port": 3389, "settings": {"version": "2019", "ntlm_hostname": "{HOSTNAME}", "ntlm_domain": "{DOMAIN_SHORT}", "key": null, "certificate": null}},
+    "ftp":   {"enabled": false, "port": 21,   "settings": {"username": null, "password": null, "banner": "Microsoft FTP Service"}},
+    "mssql": {"enabled": false, "port": 1433, "settings": {"version": "2019", "hostname": "{HOSTNAME}"}}
+  }
+}

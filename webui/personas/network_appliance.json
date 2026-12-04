@@ -1,0 +1,33 @@
+{
+  "role": "network_appliance",
+  "title": "Network Appliance",
+  "description": "A Cisco IOS router: Telnet and SSH management and SNMP. No web page, as on many routers.",
+  "selectable": true,
+  "defaults": {
+    "hostname": "rtr-core01",
+    "domain": "corp.local"
+  },
+  "services": {
+    "telnet": {
+      "enabled": true,
+      "port": 23,
+      "settings": {
+        "version": "Cisco router telnetd / IOS"
+      }
+    },
+    "ssh": {
+      "enabled": true,
+      "port": 22,
+      "settings": {
+        "version": "SSH-2.0-Cisco-1.25",
+        "banner": "",
+        "users": {}
+      }
+    },
+    "snmp": {
+      "enabled": true,
+      "port": 161,
+      "settings": {}
+    }
+  }
+}

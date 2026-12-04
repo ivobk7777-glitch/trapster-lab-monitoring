@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "management": {
+    "mode": "dhcp_fallback",
+    "interface": "ens18",
+    "fallback_address": "192.168.20.30/24",
+    "fallback_gateway": "192.168.20.1",
+    "fallback_dns": [
+      "192.168.20.1"
+    ]
+  },
+  "decoy": {
+    "role": "lab_current",
+    "hostname": "DC01",
+    "domain": "corp.local",
+    "interface": "ens18",
+    "address": "192.168.20.10/24",
+    "gateway": "192.168.20.1",
+    "dns": [
+      "192.168.20.1"
+    ],
+    "vlan": null,
+    "services": {}
+  },
+  "alerts": {
+    "recipients": [
+      "soc@example.org"
+    ],
+    "smtp_host": "smtp.gmail.com",
+    "smtp_port": 587,
+    "smtp_user": "honeypot.alerts@example.org",
+    "from_address": "honeypot.alerts@example.org",
+    "from_name": "Honeypot appliance"
+  },
+  "advanced": {
+    "overrides": {},
+    "scan_allow_src": []
+  },
+  "description": "Lab honeypot, Servers segment"
+}

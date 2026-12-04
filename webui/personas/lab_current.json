@@ -1,0 +1,144 @@
+{
+  "role": "lab_current",
+  "title": "Lab as built (15 services)",
+  "description": "Reproduces the hand-written lab config of November 2026. Mixed identity (Windows, Debian, Cisco); kept only to prove the engine changes nothing.",
+  "selectable": false,
+  "defaults": {
+    "hostname": "DC01",
+    "domain": "corp.local"
+  },
+  "services": {
+    "http": {
+      "enabled": true,
+      "port": 80,
+      "settings": {
+        "basic_auth": false,
+        "username": "admin",
+        "password": "admin",
+        "skin": "demo_api"
+      }
+    },
+    "https": {
+      "enabled": true,
+      "port": 443,
+      "settings": {
+        "basic_auth": false,
+        "username": "admin",
+        "password": "admin",
+        "skin": "demo_api",
+        "key": null,
+        "certificate": null,
+        "country_name": null,
+        "state_or_province_name": null,
+        "locality_name": null,
+        "organization_name": null,
+        "common_name": null,
+        "not_valid_before": null,
+        "not_valid_after": null
+      }
+    },
+    "dns": {
+      "enabled": true,
+      "port": 53,
+      "settings": {
+        "target_dns": "1.1.1.1"
+      }
+    },
+    "ftp": {
+      "enabled": true,
+      "port": 21,
+      "settings": {
+        "username": null,
+        "password": null,
+        "banner": "Microsoft FTP Service"
+      }
+    },
+    "ssh": {
+      "enabled": true,
+      "port": 22,
+      "settings": {
+        "version": "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u7",
+        "banner": "",
+        "users": {}
+      }
+    },
+    "telnet": {
+      "enabled": true,
+      "port": 23,
+      "settings": {
+        "version": "Cisco router telnetd / IOS"
+      }
+    },
+    "snmp": {
+      "enabled": true,
+      "port": 161,
+      "settings": {}
+    },
+    "ldap": {
+      "enabled": true,
+      "port": 389,
+      "settings": {
+        "level": "WinThreshold"
+      }
+    },
+    "ldaps": {
+      "enabled": true,
+      "port": 636,
+      "settings": {
+        "level": "WinThreshold",
+        "key": null,
+        "certificate": null
+      }
+    },
+    "rsync": {
+      "enabled": true,
+      "port": 873,
+      "settings": {
+        "version": "31.0",
+        "modules": [
+          "Backup",
+          "Users"
+        ]
+      }
+    },
+    "mssql": {
+      "enabled": true,
+      "port": 1433,
+      "settings": {
+        "version": "2019",
+        "hostname": "SQL01"
+      }
+    },
+    "mysql": {
+      "enabled": true,
+      "port": 3306,
+      "settings": {
+        "version": "8.4.3",
+        "auth_plugin": "mysql_native_password"
+      }
+    },
+    "rdp": {
+      "enabled": true,
+      "port": 3389,
+      "settings": {
+        "version": "2019",
+        "ntlm_hostname": "WIN-RDP",
+        "ntlm_domain": "WORKGROUP",
+        "key": null,
+        "certificate": null
+      }
+    },
+    "postgres": {
+      "enabled": true,
+      "port": 5432,
+      "settings": {}
+    },
+    "vnc": {
+      "enabled": true,
+      "port": 5900,
+      "settings": {
+        "version": "RFB_38"
+      }
+    }
+  }
+}
