@@ -229,6 +229,16 @@ class TestDecoyWorkflow(WebTestCase):
         self.assertIn(b"Applied", resp.data)
 
 
+class TestAgentEndpoints(WebTestCase):
+    def test_agent_pull_skips_login_in_dryrun(self):
+        resp = self.client.get("/agent/trapster.generated.conf")
+        self.assertEqual(resp.status_code, 503)
+
+    def test_agent_result_skips_csrf_in_dryrun(self):
+        resp = self.client.post("/agent/result", json={"status": "ok"})
+        self.assertEqual(resp.status_code, 503)
+
+
 class TestSecurityHeaders(WebTestCase):
     def test_headers_present(self):
         self._login()

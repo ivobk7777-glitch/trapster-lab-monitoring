@@ -12,6 +12,7 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
 import sys
 from datetime import datetime
 from difflib import unified_diff
@@ -116,6 +117,14 @@ else:
         SESSION_COOKIE_SAMESITE="Strict",
     )
 
+app.config.update(
+    HP_UI_MODE=MODE,
+    AGENT_DIR=CURRENT_DIR,
+    AGENT_CLIENTS=("192.168.20.10",),
+    AGENT_RESULT_FILE=os.path.join(DATA_DIR, "agent-result.json"),
+    MAX_CONTENT_LENGTH=16 * 1024,
+)
+
 from agent import agent_bp  # noqa: E402
 app.register_blueprint(agent_bp)
 
@@ -147,7 +156,8 @@ def save_settings(cfg):
 def save_pending(cfg, smtp_password=""):
     os.makedirs(os.path.dirname(PENDING_FILE), exist_ok=True)
     data = {"config": cfg, "smtp_password": smtp_password}
-    with open(PENDING_FILE, "w") as f:
+    fd = os.open(PENDING_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
         json.dump(data, f, indent=2)
 
 
@@ -203,6 +213,41 @@ def save_current_rendered(rendered):
     for name, content in rendered.items():
         with open(os.path.join(CURRENT_DIR, name), "w") as f:
             f.write(content)
+
+
+APPLY_DIR = "/var/lib/honeypot-ui/apply"
+APPLY_UNIT = "hp-apply-logserver.service"
+
+
+def apply_alerts_live(cfg, smtp_password):
+    """Hand the alert settings to the root helper. Returns (ok, message)."""
+    os.makedirs(APPLY_DIR, mode=0o700, exist_ok=True)
+    with open(os.path.join(APPLY_DIR, "alerts.json"), "w") as f:
+        json.dump({"alerts": cfg["alerts"]}, f)
+    pw_path = os.path.join(APPLY_DIR, "smtp_password")
+    result_path = os.path.join(APPLY_DIR, "result.txt")
+    if os.path.exists(result_path):
+        os.remove(result_path)
+    try:
+        if smtp_password:
+            fd = os.open(pw_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(smtp_password)
+        proc = subprocess.run(
+            ["sudo", "-n", "/usr/bin/systemctl", "start", APPLY_UNIT],
+            capture_output=True, text=True, timeout=300,
+        )
+    finally:
+        if os.path.exists(pw_path):
+            os.remove(pw_path)
+    try:
+        with open(result_path) as f:
+            message = f.read().strip()[-300:]
+    except OSError:
+        message = f"no result from the helper (exit {proc.returncode})"
+    if proc.returncode != 0:
+        return False, f"Alert settings not applied: {message}"
+    return True, f"Alert settings applied: {message}"
 
 
 def login_required(f):
@@ -342,9 +387,13 @@ def parse_advanced_form(form, persona, catalog, cfg):
 
 # ---- middleware ----
 
+def is_agent_request():
+    return (request.endpoint or "").startswith("agent.")
+
+
 @app.before_request
 def enforce_setup():
-    if request.endpoint in ("static",):
+    if request.endpoint in ("static",) or is_agent_request():
         return
     if not auth.admin_exists(ADMIN_FILE):
         if request.endpoint != "firstrun":
@@ -356,7 +405,7 @@ def enforce_setup():
 
 @app.before_request
 def check_csrf():
-    if request.method == "POST":
+    if request.method == "POST" and not is_agent_request():
         token = request.form.get("_csrf", "")
         expected = session.get("_csrf", "")
         if not token or not expected or not secrets.compare_digest(token, expected):
@@ -737,9 +786,16 @@ def apply_changes():
         clear_pending()
         flash(f"Applied (dryrun). Files written to .dryrun/{stamp}/")
     else:
+        if smtp_password or pending.get("alerts") != load_settings().get("alerts"):
+            ok, message = apply_alerts_live(pending, smtp_password)
+            if not ok:
+                flash(message)
+                return redirect(url_for("alerts"))
+        else:
+            message = "Settings saved."
         save_current_rendered(rendered)
         save_settings(pending)
         clear_pending()
-        flash("Applied.")
+        flash(f"{message} The honeypot picks up decoy changes on its next check.")
 
     return redirect(url_for("status"))
