@@ -1,0 +1,36 @@
+[Unit]
+Description=Honeypot appliance management web page
+After=network-online.target grafana-server.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=honeypot-ui
+Group=honeypot-ui
+WorkingDirectory=/opt/honeypot-ui/app
+Environment=HP_UI_MODE=live
+EnvironmentFile=/etc/honeypot-ui/env
+ExecStart=/usr/bin/gunicorn \
+    --bind ${BIND_ADDRESS}:8443 \
+    --certfile /etc/honeypot-ui/tls/cert.pem \
+    --keyfile /etc/honeypot-ui/tls/key.pem \
+    --workers 1 \
+    --threads 4 \
+    --timeout 60 \
+    --access-logfile - \
+    app:app
+Restart=on-failure
+RestartSec=5
+
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/honeypot-ui /var/lib/honeypot-ui
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

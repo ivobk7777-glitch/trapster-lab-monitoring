@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Root helper for the management web page: applies the alert settings the page saved.
+# Installed as /usr/local/sbin/hp-apply-logserver and started only through systemd, by the
+# honeypot-ui user's single sudoers line (systemctl start hp-apply-logserver.service).
+# It takes no arguments and reads only files the web app wrote to /var/lib/honeypot-ui/apply.
+# The SMTP password goes into GF_SMTP_PASSWORD in /etc/default/grafana-server (root, 0600).
+# No password file means: keep the stored password. Grafana restarts with a rollback if it fails.
+set -euo pipefail
+
+APPLY_DIR=/var/lib/honeypot-ui/apply
+SETTINGS=$APPLY_DIR/alerts.json
+PASSFILE=$APPLY_DIR/smtp_password
+RESULT=$APPLY_DIR/result.txt
+ENVFILE=/etc/default/grafana-server
+RULE_DEST=/etc/grafana/provisioning/alerting/trapster-alerts.yaml
+RULE_TEMPLATE=/usr/local/share/honeypot-ui/trapster-alerts.yaml
+BACKUP_DIR="/root/honeypot-ui-backup-$(date +%Y%m%d-%H%M%S)"
+BEGIN="# BEGIN honeypot email alerts"
+END="# END honeypot email alerts"
+WORK=""
+REPORTED=""
+
+record() { printf '%s\n' "$1" > "$RESULT" 2>/dev/null || true; chmod 644 "$RESULT" 2>/dev/null || true; }
+die() { echo "STOP: $*" >&2; record "STOP: $*"; REPORTED=1; exit 1; }
+on_exit() {
+  local rc=$?
+  rm -f "$PASSFILE"
+  [ -n "$WORK" ] && rm -rf "$WORK"
+  if [ "$rc" -ne 0 ] && [ -z "$REPORTED" ]; then
+    record "STOP: unexpected error (exit $rc); see journalctl -u hp-apply-logserver"
+  fi
+}
+trap on_exit EXIT
+
+echo "== 1. Preflight (nothing is changed yet)"
+[ "$(id -u)" -eq 0 ] || die "must run as root"
+[ -f "$SETTINGS" ] || die "no alert settings saved from the page"
+[ -f "$RULE_TEMPLATE" ] || die "rule template missing: reinstall with install-webui.sh"
+[ -f "$ENVFILE" ] || die "$ENVFILE is missing: run logserver/setup-email-alerts.sh first"
+GF_UNIT="$(systemctl show grafana-server -p EnvironmentFiles)"
+case "$GF_UNIT" in *"$ENVFILE"*) ;; *) die "grafana-server does not read $ENVFILE" ;; esac
+WORK="$(mktemp -d)"
+
+echo "== 2. Validate the saved alert settings"
+read_settings() {
+  python3 -I - "$SETTINGS" <<'PY'
+import json, re, sys
+MAIL = r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"
+def bad(msg):
+    print(msg)
+    sys.exit(1)
+a = json.load(open(sys.argv[1]))["alerts"]
+host, port, user = a.get("smtp_host", ""), a.get("smtp_port"), a.get("smtp_user", "")
+rcpt = a.get("recipients") or []
+if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host):
+    bad("the SMTP host is not a plain host name")
+if port not in (587, 465):
+    bad("the SMTP port must be 587 or 465")
+if not re.fullmatch(MAIL, user):
+    bad("the SMTP login is not an email address")
+if not rcpt:
+    bad("no alert recipients are saved")
+if not all(re.fullmatch(MAIL, r) for r in rcpt):
+    bad("a recipient address is not valid")
+print(host)
+print(port)
+print(user)
+print(",".join(rcpt))
+PY
+}
+if ! OUT="$(read_settings 2>&1)"; then die "${OUT:-could not read the alert settings}"; fi
+mapfile -t F <<< "$OUT"
+HOST="${F[0]}"; PORT="${F[1]}"; SMTP_USER="${F[2]}"; RCPT="${F[3]}"
+N="$(printf '%s' "$RCPT" | tr ',' '\n' | grep -c .)"
+echo "  settings valid: $N recipient(s), port $PORT"
+
+echo "== 3. Mail password"
+if [ -f "$PASSFILE" ]; then
+  NEW_PASS="$(cat "$PASSFILE")"
+  [ -n "$NEW_PASS" ] || die "the password file is empty"
+  case "$NEW_PASS" in
+    *"'"*|*\\*|*$'\n'*|*$'\r'*) die "the SMTP password contains ', \\ or a line break, which cannot be stored" ;;
+  esac
+  echo "  new password received (not shown)"
+else
+  NEW_PASS="$(sed -n "/^$BEGIN\$/,/^$END\$/{s/^GF_SMTP_PASSWORD='\(.*\)'\$/\1/p}" "$ENVFILE" | head -n 1)"
+  [ -n "$NEW_PASS" ] || die "no SMTP password is stored yet: enter one on the Alerts page"
+  echo "  keeping the stored password"
+fi
+
+echo "== 4. Build the new files (backup: $BACKUP_DIR)"
+install -d -m 0700 "$BACKUP_DIR"
+cp -a "$ENVFILE" "$BACKUP_DIR/grafana-server"
+if [ -f "$RULE_DEST" ]; then cp -a "$RULE_DEST" "$BACKUP_DIR/trapster-alerts.yaml"; fi
+
+sed "/^$BEGIN\$/,/^$END\$/d" "$ENVFILE" > "$WORK/env"
+{
+  printf '%s\n' "$BEGIN" "GF_SMTP_ENABLED=true" "GF_SMTP_HOST='$HOST:$PORT'"
+  # 465 is TLS from the start; any other port must upgrade with STARTTLS so the password never goes in clear
+  if [ "$PORT" != 465 ]; then printf '%s\n' "GF_SMTP_STARTTLS_POLICY='MandatoryStartTLS'"; fi
+  printf '%s\n' "GF_SMTP_USER='$SMTP_USER'" "GF_SMTP_PASSWORD='$NEW_PASS'" \
+    "GF_SMTP_FROM_ADDRESS='$SMTP_USER'" "GF_SMTP_FROM_NAME='Honeypot appliance'" \
+    "GF_SERVER_ROOT_URL='http://192.168.20.20:3000/'" "$END"
+} >> "$WORK/env"
+unset NEW_PASS
+
+sed "s|__ALERT_EMAIL__|$RCPT|" "$RULE_TEMPLATE" > "$WORK/rules.yaml"
+grep -qF "addresses: $RCPT" "$WORK/rules.yaml" || die "could not write the recipients into the rules"
+
+echo "== 5. Install and restart Grafana"
+cat "$WORK/env" > "$ENVFILE"
+chown root:root "$ENVFILE"
+chmod 600 "$ENVFILE"
+cat "$WORK/rules.yaml" > "$RULE_DEST"
+chown root:grafana "$RULE_DEST"
+chmod 640 "$RULE_DEST"
+
+SINCE="$(date '+%Y-%m-%d %H:%M:%S')"
+systemctl restart grafana-server
+sleep 10
+ERRS="$(journalctl -u grafana-server --since "$SINCE" --no-pager | grep -iE 'level=error.*(alert|provision|smtp)' || true)"
+if ! systemctl is-active --quiet grafana-server \
+   || ! curl -fsS http://127.0.0.1:3000/api/health >/dev/null \
+   || [ -n "$ERRS" ]; then
+  echo "  Grafana rejected the new settings; restoring the previous ones."
+  cp -a "$BACKUP_DIR/grafana-server" "$ENVFILE"
+  if [ -f "$BACKUP_DIR/trapster-alerts.yaml" ]; then cp -a "$BACKUP_DIR/trapster-alerts.yaml" "$RULE_DEST"; fi
+  systemctl restart grafana-server || true
+  die "Grafana rejected the new mail settings; the previous settings are back (backup in $BACKUP_DIR)"
+fi
+
+echo "== 6. Done"
+record "Grafana restarted with the new mail settings and $N recipient(s). Backup: $BACKUP_DIR"
+REPORTED=1
+echo "OK: Grafana restarted with the new mail settings and $N recipient(s)."

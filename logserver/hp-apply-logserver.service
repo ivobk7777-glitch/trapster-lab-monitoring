@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply the alert settings saved on the honeypot management page
+After=grafana-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hp-apply-logserver
+TimeoutStartSec=240
+StandardOutput=journal
+StandardError=journal
