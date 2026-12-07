@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Pull the honeypot's three files from the log server (VM 104), apply them if they changed, and report.
+# Installed as /usr/local/sbin/hp-pull; started every minute by hp-pull.timer. Runs as root.
+# Only the log server's pinned certificate is trusted. A bundle that failed is not retried until it changes.
+set -euo pipefail
+
+LOG=https://192.168.20.20:8443
+CA=/etc/hp-pull/log-server.pem
+STATE=/var/lib/hp-pull
+IN="$STATE/incoming"
+APPLIED="$STATE/applied"
+FAILED="$STATE/failed.sha"
+FILES="trapster.generated.conf 60-decoy.yaml scan-allow.nft"
+
+report() {
+  local body
+  body="$(python3 -I -c 'import json,sys; print(json.dumps({"status": sys.argv[1], "detail": sys.argv[2][-1000:]}))' "$1" "$2")"
+  curl -fsS --cacert "$CA" --max-time 15 -H 'Content-Type: application/json' --data "$body" \
+    "$LOG/agent/result" >/dev/null || echo "could not report to the log server"
+}
+
+rm -rf "$IN"
+install -d -m 0700 "$IN"
+for f in $FILES; do
+  CODE="$(curl -sS --cacert "$CA" --max-time 20 --max-filesize 262144 -o "$IN/$f" -w '%{http_code}' "$LOG/agent/$f" || echo 000)"
+  if [ "$CODE" != 200 ]; then
+    echo "log server answered $CODE for $f: nothing to apply yet"
+    exit 0
+  fi
+done
+
+SAME=1
+for f in $FILES; do cmp -s "$IN/$f" "$APPLIED/$f" 2>/dev/null || SAME=0; done
+if [ "$SAME" = 1 ]; then
+  echo "no change"
+  exit 0
+fi
+
+BUNDLE="$(cd "$IN" && cat $FILES | sha256sum)"
+if [ -f "$FAILED" ] && [ "$(cat "$FAILED")" = "$BUNDLE" ]; then
+  echo "this bundle failed before and has not changed: not retried"
+  exit 0
+fi
+
+RC=0
+/usr/local/sbin/hp-apply-honeypot "$IN" > "$STATE/last-apply.txt" 2>&1 || RC=$?
+DETAIL="$(tail -n 8 "$STATE/last-apply.txt")"
+if [ "$RC" -eq 0 ]; then
+  rm -f "$FAILED"
+  report ok "$DETAIL"
+else
+  printf '%s' "$BUNDLE" > "$FAILED"
+  report failed "$DETAIL"
+fi
+cat "$STATE/last-apply.txt"
+exit "$RC"

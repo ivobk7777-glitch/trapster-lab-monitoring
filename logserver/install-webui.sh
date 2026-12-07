@@ -111,6 +111,9 @@ else
 fi
 
 echo
+echo "Certificate fingerprint (give it to setup-pull-agent.sh on VM 102):"
+openssl x509 -in "$ETC/tls/cert.pem" -noout -fingerprint -sha256
+echo
 echo "Done. From Kali (or the honeypot), open https://$ADDR:8443/ and accept the certificate warning (self-signed)."
 echo "The first visit asks you to create the administrator account (not admin or root, at least 15 characters)."
 echo "Undo: sudo bash logserver/rollback-webui.sh"

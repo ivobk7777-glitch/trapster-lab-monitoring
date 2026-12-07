@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Apply the honeypot's three rendered files (pulled from the log server by hp-pull).
+# Installed as /usr/local/sbin/hp-apply-honeypot. Runs as root.
+#   hp-apply-honeypot <dir>            validate, back up, apply what changed, check, keep or roll back
+#   hp-apply-honeypot --rollback <dir> restore the backup in <dir> unless the last apply was kept
+#                                      (started by systemd 60 s after a netplan change)
+# Files: trapster.generated.conf, 60-decoy.yaml, scan-allow.nft.
+set -euo pipefail
+
+TRAP_CONF=/opt/trapster-community/trapster.generated.conf
+NETPLAN_FILE=/etc/netplan/60-decoy.yaml
+STATE=/var/lib/hp-pull
+APPLIED="$STATE/applied"
+BACKUP_ROOT=/var/backups/hp-pull
+RUN=/run/hp-apply
+LOCK="$RUN/lock"
+KEEP="$RUN/keep"
+LOG_CA=/etc/hp-pull/log-server.pem
+LOG_CHECK=https://192.168.20.20:8443/login
+FILES="trapster.generated.conf 60-decoy.yaml scan-allow.nft"
+
+die() { echo "STOP: $*" >&2; exit 1; }
+trap 'echo "STOP: unexpected error on line $LINENO (exit $?)." >&2' ERR
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+install -d -m 0700 "$RUN"
+
+restore_from() {
+  local b="$1" changed
+  changed="$(cat "$b/changed.txt")"
+  if grep -qx netplan <<< "$changed"; then
+
+    if [ -f "$b/60-decoy.yaml.absent" ]; then
+      rm -f "$NETPLAN_FILE"
+    else
+      install -o root -g root -m 0600 "$b/60-decoy.yaml" "$NETPLAN_FILE"
+    fi
+    netplan apply || echo "WARNING: netplan apply failed during restore"
+  fi
+  if grep -qx trapster <<< "$changed"; then
+    install -o root -g root -m 0644 "$b/trapster.generated.conf" "$TRAP_CONF"
+  fi
+  if grep -qx nft <<< "$changed"; then
+    nft -f "$b/scan-allow.nft" || echo "WARNING: nft restore failed"
+  fi
+  if grep -qE '^(netplan|trapster)$' <<< "$changed"; then
+    systemctl restart trapster || echo "WARNING: trapster did not restart during restore"
+  fi
+}
+
+if [ "${1:-}" = "--rollback" ]; then
+  B="${2:-}"
+  [ -n "$B" ] && [ -f "$B/changed.txt" ] || die "rollback needs a backup directory"
+  exec 9>"$LOCK"
+  if ! flock -n 9; then exit 0; fi
+  if [ -f "$KEEP" ]; then echo "last apply was kept: nothing to roll back"; exit 0; fi
+  echo "== Rolling back to $B (no confirmation within 60 seconds)"
+  restore_from "$B"
+  exit 0
+fi
+
+DIR="${1:-}"
+[ -n "$DIR" ] && [ -d "$DIR" ] || die "usage: hp-apply-honeypot <dir>"
+
+echo "== 1. Validate (nothing is changed yet)"
+for f in $FILES; do
+  [ -s "$DIR/$f" ] || die "$f is missing or empty in $DIR"
+  [ "$(stat -c %s "$DIR/$f")" -lt 262144 ] || die "$f is larger than 256 KiB"
+done
+python3 -m json.tool "$DIR/trapster.generated.conf" >/dev/null || die "trapster.generated.conf is not valid JSON"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c.get("services") and c.get("interface")' "$DIR/trapster.generated.conf" \
+  || die "trapster.generated.conf has no services or interface"
+echo "  trapster.generated.conf: valid JSON"
+
+NP_ROOT="$(mktemp -d)"
+trap 'rm -rf "$NP_ROOT"' EXIT
+mkdir -p "$NP_ROOT/etc/netplan"
+cp -a /etc/netplan/. "$NP_ROOT/etc/netplan/"
+install -m 0600 "$DIR/60-decoy.yaml" "$NP_ROOT/etc/netplan/60-decoy.yaml"
+netplan generate --root-dir "$NP_ROOT" >/dev/null 2>&1 || die "netplan rejected 60-decoy.yaml (run netplan generate for details)"
+echo "  60-decoy.yaml: netplan accepts it with the existing netplan files"
+
+nft -c -f "$DIR/scan-allow.nft" >/dev/null 2>&1 || die "nft rejected scan-allow.nft (the sensor table must be loaded)"
+echo "  scan-allow.nft: nft accepts it"
+
+echo "== 2. What changed"
+CHANGED=()
+if [ ! -f "$TRAP_CONF" ] || ! cmp -s "$DIR/trapster.generated.conf" "$TRAP_CONF"; then CHANGED+=(trapster); fi
+if [ ! -f "$NETPLAN_FILE" ] || ! cmp -s "$DIR/60-decoy.yaml" "$NETPLAN_FILE"; then CHANGED+=(netplan); fi
+if [ ! -f "$APPLIED/scan-allow.nft" ] || ! cmp -s "$DIR/scan-allow.nft" "$APPLIED/scan-allow.nft"; then CHANGED+=(nft); fi
+if [ "${#CHANGED[@]}" -eq 0 ]; then
+  echo "  no change"
+  exit 0
+fi
+echo "  changed: ${CHANGED[*]}"
+changed_has() {
+  local x
+  for x in "${CHANGED[@]}"; do [ "$x" = "$1" ] && return 0; done
+  return 1
+}
+
+exec 9>"$LOCK"
+flock -n 9 || die "another apply is running"
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+BACKUP="$BACKUP_ROOT/$STAMP"
+echo "== 3. Back up to $BACKUP"
+install -d -m 0700 "$BACKUP_ROOT" "$BACKUP"
+printf '%s\n' "${CHANGED[@]}" > "$BACKUP/changed.txt"
+cp -a "$TRAP_CONF" "$BACKUP/trapster.generated.conf"
+if [ -f "$NETPLAN_FILE" ]; then cp -a "$NETPLAN_FILE" "$BACKUP/60-decoy.yaml"; else touch "$BACKUP/60-decoy.yaml.absent"; fi
+if [ -f "$APPLIED/scan-allow.nft" ]; then
+  cp -a "$APPLIED/scan-allow.nft" "$BACKUP/scan-allow.nft"
+else
+  printf '%s\n' '#!/usr/sbin/nft -f' 'flush set inet hp_scan_sensor allow_src' > "$BACKUP/scan-allow.nft"
+fi
+
+TIMER=""
+restore_and_stop() {
+  echo "  restoring the previous state"
+  if [ -n "$TIMER" ]; then systemctl stop "$TIMER.timer" 2>/dev/null || true; fi
+  restore_from "$BACKUP"
+  die "$1 (backup: $BACKUP)"
+}
+
+echo "== 4. Apply"
+rm -f "$KEEP"
+if changed_has netplan; then
+  TIMER="hp-apply-rollback-$STAMP"
+  systemd-run --quiet --on-active=60s --unit="$TIMER" /usr/local/sbin/hp-apply-honeypot --rollback "$BACKUP" >/dev/null
+  echo "  netplan change: rolls back in 60 s unless this apply is kept"
+  install -o root -g root -m 0600 "$DIR/60-decoy.yaml" "$NETPLAN_FILE"
+  netplan apply || restore_and_stop "netplan apply failed"
+fi
+if changed_has trapster; then
+  install -o root -g root -m 0644 "$DIR/trapster.generated.conf" "$TRAP_CONF"
+fi
+if changed_has trapster || changed_has netplan; then
+  systemctl restart trapster || restore_and_stop "trapster did not restart"
+fi
+if changed_has nft; then
+  nft -f "$DIR/scan-allow.nft" || restore_and_stop "nft rejected the scan allow list at load time"
+fi
+
+echo "== 5. Check"
+sleep 6
+for svc in trapster alloy hp-scan-sensor; do
+  systemctl is-active --quiet "$svc" || restore_and_stop "$svc is not active"
+done
+PORTS="$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print(" ".join(str(e["port"]) for v in c["services"].values() for e in v))' "$DIR/trapster.generated.conf")"
+LISTEN="$(ss -tulnH | awk '{print $5}')"
+for p in $PORTS; do
+  grep -qE "[:.]$p\$" <<< "$LISTEN" || restore_and_stop "port $p is not listening"
+done
+echo "  services active; $(wc -w <<< "$PORTS") Trapster ports listening"
+CODE="$(curl -sS --cacert "$LOG_CA" --max-time 10 -o /dev/null -w '%{http_code}' "$LOG_CHECK" || echo 000)"
+case "$CODE" in
+  200|302) echo "  log server reachable (HTTP $CODE)" ;;
+  *) restore_and_stop "the log server is not reachable from here (HTTP $CODE)" ;;
+esac
+
+echo "== 6. Keep"
+touch "$KEEP"
+if [ -n "$TIMER" ]; then systemctl stop "$TIMER.timer" 2>/dev/null || true; fi
+install -d -m 0700 "$APPLIED"
+for f in $FILES; do install -m 0600 "$DIR/$f" "$APPLIED/$f"; done
+echo "OK: applied ${CHANGED[*]}. Backup: $BACKUP"

@@ -1,0 +1,9 @@
+[Unit]
+Description=Pull the honeypot configuration from the log server and apply it if it changed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hp-pull
+TimeoutStartSec=300
