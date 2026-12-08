@@ -4,11 +4,11 @@
 #   hp-apply-honeypot <dir>            validate, back up, apply what changed, check, keep or roll back
 #   hp-apply-honeypot --rollback <dir> restore the backup in <dir> unless the last apply was kept
 #                                      (started by systemd 60 s after a netplan change)
-# Files: trapster.generated.conf, 60-decoy.yaml, scan-allow.nft.
+# Files: trapster.generated.conf, netplan.yaml, scan-allow.nft.
 set -euo pipefail
 
 TRAP_CONF=/opt/trapster-community/trapster.generated.conf
-NETPLAN_FILE=/etc/netplan/60-decoy.yaml
+NETPLAN_FILE=/etc/netplan/00-installer-config.yaml
 STATE=/var/lib/hp-pull
 APPLIED="$STATE/applied"
 BACKUP_ROOT=/var/backups/hp-pull
@@ -17,7 +17,7 @@ LOCK="$RUN/lock"
 KEEP="$RUN/keep"
 LOG_CA=/etc/hp-pull/log-server.pem
 LOG_CHECK=https://192.168.20.20:8443/login
-FILES="trapster.generated.conf 60-decoy.yaml scan-allow.nft"
+FILES="trapster.generated.conf netplan.yaml scan-allow.nft"
 
 die() { echo "STOP: $*" >&2; exit 1; }
 trap 'echo "STOP: unexpected error on line $LINENO (exit $?)." >&2' ERR
@@ -30,10 +30,10 @@ restore_from() {
   changed="$(cat "$b/changed.txt")"
   if grep -qx netplan <<< "$changed"; then
 
-    if [ -f "$b/60-decoy.yaml.absent" ]; then
+    if [ -f "$b/netplan.yaml.absent" ]; then
       rm -f "$NETPLAN_FILE"
     else
-      install -o root -g root -m 0600 "$b/60-decoy.yaml" "$NETPLAN_FILE"
+      install -o root -g root -m 0600 "$b/netplan.yaml" "$NETPLAN_FILE"
     fi
     netplan apply || echo "WARNING: netplan apply failed during restore"
   fi
@@ -76,9 +76,9 @@ NP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$NP_ROOT"' EXIT
 mkdir -p "$NP_ROOT/etc/netplan"
 cp -a /etc/netplan/. "$NP_ROOT/etc/netplan/"
-install -m 0600 "$DIR/60-decoy.yaml" "$NP_ROOT/etc/netplan/60-decoy.yaml"
-netplan generate --root-dir "$NP_ROOT" >/dev/null 2>&1 || die "netplan rejected 60-decoy.yaml (run netplan generate for details)"
-echo "  60-decoy.yaml: netplan accepts it with the existing netplan files"
+install -m 0600 "$DIR/netplan.yaml" "$NP_ROOT/etc/netplan/00-installer-config.yaml"
+netplan generate --root-dir "$NP_ROOT" >/dev/null 2>&1 || die "netplan rejected netplan.yaml (run netplan generate for details)"
+echo "  netplan.yaml: netplan accepts it with the existing netplan files"
 
 nft -c -f "$DIR/scan-allow.nft" >/dev/null 2>&1 || die "nft rejected scan-allow.nft (the sensor table must be loaded)"
 echo "  scan-allow.nft: nft accepts it"
@@ -86,7 +86,7 @@ echo "  scan-allow.nft: nft accepts it"
 echo "== 2. What changed"
 CHANGED=()
 if [ ! -f "$TRAP_CONF" ] || ! cmp -s "$DIR/trapster.generated.conf" "$TRAP_CONF"; then CHANGED+=(trapster); fi
-if [ ! -f "$NETPLAN_FILE" ] || ! cmp -s "$DIR/60-decoy.yaml" "$NETPLAN_FILE"; then CHANGED+=(netplan); fi
+if [ ! -f "$NETPLAN_FILE" ] || ! cmp -s "$DIR/netplan.yaml" "$NETPLAN_FILE"; then CHANGED+=(netplan); fi
 if [ ! -f "$APPLIED/scan-allow.nft" ] || ! cmp -s "$DIR/scan-allow.nft" "$APPLIED/scan-allow.nft"; then CHANGED+=(nft); fi
 if [ "${#CHANGED[@]}" -eq 0 ]; then
   echo "  no change"
@@ -108,7 +108,7 @@ echo "== 3. Back up to $BACKUP"
 install -d -m 0700 "$BACKUP_ROOT" "$BACKUP"
 printf '%s\n' "${CHANGED[@]}" > "$BACKUP/changed.txt"
 cp -a "$TRAP_CONF" "$BACKUP/trapster.generated.conf"
-if [ -f "$NETPLAN_FILE" ]; then cp -a "$NETPLAN_FILE" "$BACKUP/60-decoy.yaml"; else touch "$BACKUP/60-decoy.yaml.absent"; fi
+if [ -f "$NETPLAN_FILE" ]; then cp -a "$NETPLAN_FILE" "$BACKUP/netplan.yaml"; else touch "$BACKUP/netplan.yaml.absent"; fi
 if [ -f "$APPLIED/scan-allow.nft" ]; then
   cp -a "$APPLIED/scan-allow.nft" "$BACKUP/scan-allow.nft"
 else
@@ -129,7 +129,7 @@ if changed_has netplan; then
   TIMER="hp-apply-rollback-$STAMP"
   systemd-run --quiet --on-active=60s --unit="$TIMER" /usr/local/sbin/hp-apply-honeypot --rollback "$BACKUP" >/dev/null
   echo "  netplan change: rolls back in 60 s unless this apply is kept"
-  install -o root -g root -m 0600 "$DIR/60-decoy.yaml" "$NETPLAN_FILE"
+  install -o root -g root -m 0600 "$DIR/netplan.yaml" "$NETPLAN_FILE"
   netplan apply || restore_and_stop "netplan apply failed"
 fi
 if changed_has trapster; then

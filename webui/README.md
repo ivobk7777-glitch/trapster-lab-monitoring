@@ -24,7 +24,7 @@ python3 engine/appliance.py render   appliance.example.json /tmp/preview
 | Rendered file | Installed to | On | Restart |
 |---|---|---|---|
 | `trapster.generated.conf` | `/opt/trapster-community/trapster.generated.conf` (same as `deploy-config.sh`) | honeypot | `trapster` |
-| `60-decoy.yaml` | `/etc/netplan/60-decoy.yaml` | honeypot | `netplan apply`, with the script's own 60-second rollback timer (`netplan try` waits for a key press, so it does not suit a script) |
+| `netplan.yaml` | `/etc/netplan/00-installer-config.yaml` | honeypot | `netplan apply`, with the script's own 60-second rollback timer (`netplan try` waits for a key press, so it does not suit a script) |
 | `scan-allow.nft` | loaded with `nft -f` | honeypot | none |
 | `dhcpcd.conf` | `/etc/dhcpcd.conf` | management side | `dhcpcd` |
 | `grafana-smtp.env` | block in `/etc/default/grafana-server` (password kept) | log server | `grafana-server` |

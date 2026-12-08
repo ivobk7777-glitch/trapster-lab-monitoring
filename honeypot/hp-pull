@@ -10,7 +10,7 @@ STATE=/var/lib/hp-pull
 IN="$STATE/incoming"
 APPLIED="$STATE/applied"
 FAILED="$STATE/failed.sha"
-FILES="trapster.generated.conf 60-decoy.yaml scan-allow.nft"
+FILES="trapster.generated.conf netplan.yaml scan-allow.nft"
 
 report() {
   local body

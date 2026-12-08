@@ -15,6 +15,19 @@ class LabRegression(unittest.TestCase):
         today = load("../../honeypot/trapster.generated.conf")
         self.assertEqual(built, today)
 
+class LabNetplan(unittest.TestCase):
+    """The rendered netplan must match the installer file on the lab's honeypot (VM 102), apart from our header."""
+    def test_lab_netplan_matches_installed_file(self):
+        with open(os.path.join(HERE, "netplan_lab.yaml")) as f:
+            expected = f.read()
+        self.assertEqual(eng.render_decoy_netplan(load("appliance_lab.json")), expected)
+
+    def test_no_mac_means_no_match_block(self):
+        app = load("../appliance.example.json")
+        text = eng.render_decoy_netplan(app)
+        self.assertNotIn("match:", text)
+        self.assertNotIn("set-name", text)
+
 class Personas(unittest.TestCase):
     def setUp(self): self.app = load("../appliance.example.json")
     def test_every_selectable_persona_is_valid(self):

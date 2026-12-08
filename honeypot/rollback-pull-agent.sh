@@ -17,10 +17,10 @@ OLDEST="$(ls -1d /var/backups/hp-pull/*/ 2>/dev/null | sort | head -n 1 || true)
 if [ -n "$OLDEST" ] && [ -f "$OLDEST/changed.txt" ]; then
   echo "  using $OLDEST"
   if grep -qx netplan "$OLDEST/changed.txt"; then
-    if [ -f "$OLDEST/60-decoy.yaml.absent" ]; then
-      rm -f /etc/netplan/60-decoy.yaml
+    if [ -f "$OLDEST/netplan.yaml.absent" ]; then
+      rm -f /etc/netplan/00-installer-config.yaml
     else
-      install -o root -g root -m 0600 "$OLDEST/60-decoy.yaml" /etc/netplan/60-decoy.yaml
+      install -o root -g root -m 0600 "$OLDEST/netplan.yaml" /etc/netplan/00-installer-config.yaml
     fi
     netplan apply || echo "  WARNING: netplan apply failed; check the netplan files by hand"
     systemctl restart trapster || echo "  WARNING: trapster did not restart"

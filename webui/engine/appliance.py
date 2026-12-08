@@ -27,6 +27,7 @@ PERSONA_DIR = os.path.join(HERE, "..", "personas")
 RE_HOSTNAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,13}[A-Za-z0-9])?$")   # NetBIOS-safe: 1-15 chars
 RE_DOMAIN = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$")
 RE_IFACE = re.compile(r"^[a-z][a-z0-9]{1,14}$")
+RE_MAC = re.compile(r"^(?i:[0-9a-f]{2}(:[0-9a-f]{2}){5})$")
 RE_EMAIL = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$")
 RE_SMTP_HOST = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$")
 RE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
@@ -170,6 +171,8 @@ def validate(app, catalog=None):
         raise Invalid("decoy.gateway: must be in the same network as the address")
     for i, x in enumerate(d.get("dns", [])):
         _ipv4(x, f"decoy.dns[{i}]")
+    if d.get("mac") and not RE_MAC.match(d["mac"]):
+        raise Invalid("decoy.mac: a MAC address like bc:24:11:84:f4:4c, or empty")
     if dip.ip == mip.ip:
         raise Invalid("decoy.address: must differ from the management address")
     vlan = d.get("vlan")
@@ -275,18 +278,33 @@ def build_trapster(app, catalog=None, _validated=False):
     }
 
 
+NETPLAN_HEADER = "# Written by the honeypot management page: decoy address."
+
+
 def render_decoy_netplan(app):
+    """The file that replaces /etc/netplan/00-installer-config.yaml on the honeypot (same layout as the installer's)."""
     d = app["decoy"]
     nic = d["interface"]
-    body = {"addresses": [d["address"]], "routes": [{"to": "default", "via": d["gateway"]}],
-            "nameservers": {"addresses": d.get("dns", [])}, "dhcp4": False}
     if d.get("vlan"):
+        body = {"addresses": [d["address"]], "routes": [{"to": "default", "via": d["gateway"]}],
+                "nameservers": {"addresses": d.get("dns", [])}, "dhcp4": False}
         name = f"{nic}.{d['vlan']}"
         net = {"network": {"version": 2, "ethernets": {nic: {"dhcp4": False}},
                            "vlans": {name: dict(body, id=d["vlan"], link=nic)}}}
-    else:
-        net = {"network": {"version": 2, "ethernets": {nic: body}}}
-    return "# Written by the appliance page. Decoy address (static).\n" + _yaml(net)
+        return NETPLAN_HEADER + "\n" + _yaml(net)
+    lines = [NETPLAN_HEADER, "network:", "  ethernets:", f"    {nic}:",
+             "      addresses:", f"      - {d['address']}"]
+    if d.get("mac"):
+        lines += ["      match:", f"        macaddress: {d['mac']}"]
+    if d.get("dns"):
+        lines += ["      nameservers:", "        addresses:"]
+        lines += [f"        - {x}" for x in d["dns"]]
+        lines += ["        search: []"]
+    lines += ["      routes:", "      - to: default", f"        via: {d['gateway']}"]
+    if d.get("mac"):
+        lines += [f"      set-name: {nic}"]
+    lines += ["  version: 2"]
+    return "\n".join(lines) + "\n"
 
 
 def render_mgmt_dhcpcd(app):
@@ -363,7 +381,7 @@ def _yaml(obj, indent=0):
 
 RENDERERS = {
     "trapster.generated.conf": lambda app: json.dumps(build_trapster(app), indent=2) + "\n",
-    "60-decoy.yaml": render_decoy_netplan,
+    "netplan.yaml": render_decoy_netplan,
     "dhcpcd.conf": render_mgmt_dhcpcd,
     "grafana-smtp.env": render_grafana_smtp,
     "alert-recipients.txt": render_alert_recipients,

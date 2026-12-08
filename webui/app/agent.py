@@ -9,7 +9,7 @@ from flask import Blueprint, abort, current_app, jsonify, request, send_from_dir
 
 agent_bp = Blueprint("agent", __name__, url_prefix="/agent")
 
-PULLABLE_FILES = ("trapster.generated.conf", "60-decoy.yaml", "scan-allow.nft")
+PULLABLE_FILES = ("trapster.generated.conf", "netplan.yaml", "scan-allow.nft")
 
 
 @agent_bp.before_request

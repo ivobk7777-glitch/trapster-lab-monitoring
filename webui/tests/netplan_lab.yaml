@@ -1,0 +1,18 @@
+# Written by the honeypot management page: decoy address.
+network:
+  ethernets:
+    ens18:
+      addresses:
+      - 192.168.20.10/24
+      match:
+        macaddress: bc:24:11:84:f4:4c
+      nameservers:
+        addresses:
+        - 1.1.1.1
+        - 8.8.8.8
+        search: []
+      routes:
+      - to: default
+        via: 192.168.20.1
+      set-name: ens18
+  version: 2
