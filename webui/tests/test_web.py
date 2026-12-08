@@ -253,3 +253,88 @@ class TestSecurityHeaders(WebTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRoleChange(WebTestCase):
+    """A role change must adopt the new persona's defaults.
+
+    The Decoy form is rendered for the role the page was loaded with, so a
+    service the NEW role enables by default has no checkbox in the submitted
+    form. Reading that absence as "the user unticked it" silently disabled it:
+    switching Linux Server -> Network Appliance produced a decoy with no telnet,
+    and every later stage (render, pull, apply, port check) agreed, because the
+    config was already wrong when it left the browser.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._login()
+
+    def _pending(self):
+        with open(self.webapp.PENDING_FILE) as f:
+            return json.load(f)["config"]
+
+    def _switch_to_network_appliance(self):
+        csrf = self._get_csrf()
+        # Deliberately the fields Linux Server renders: no svc_telnet_on exists
+        # on that page, which is the whole point.
+        return self.client.post("/decoy", data={
+            "role": "network_appliance",
+            "hostname": "SWITCH01",
+            "domain": "corp.local",
+            "address": "192.168.10.20/24",
+            "gateway": "192.168.10.1",
+            "svc_ssh_on": "1",
+            "svc_ssh_port": "22",
+            "svc_http_on": "1",
+            "svc_https_on": "1",
+            "svc_rsync_on": "1",
+            "svc_postgres_on": "1",
+            "action": "review",
+            "_csrf": csrf,
+        }, follow_redirects=False)
+
+    def test_role_change_does_not_disable_unseen_service(self):
+        resp = self._switch_to_network_appliance()
+        self.assertEqual(resp.status_code, 302, resp.data[:400])
+        self.assertIn("/review", resp.headers["Location"])
+
+        pending = self._pending()
+        services = pending["decoy"]["services"]
+        self.assertNotEqual(
+            services.get("telnet", {}).get("enabled"), False,
+            "changing the role silently disabled telnet",
+        )
+
+    def test_role_change_renders_the_whole_persona(self):
+        self._switch_to_network_appliance()
+        pending = self._pending()
+        rendered = self.webapp.eng.build_trapster(pending)
+        self.assertEqual(
+            sorted(rendered["services"]), ["snmp", "ssh", "telnet"],
+            "Network Appliance must render all three of its services",
+        )
+
+    def test_same_role_still_honours_unticked_boxes(self):
+        """The fix must not break turning a service off within one role."""
+        csrf = self._get_csrf()
+        resp = self.client.post("/decoy", data={
+            "role": "linux_server",
+            "hostname": "FILESVR",
+            "domain": "corp.local",
+            "address": "192.168.10.20/24",
+            "gateway": "192.168.10.1",
+            "svc_ssh_on": "1",
+            "svc_ssh_port": "22",
+            "svc_http_on": "1",
+            "svc_https_on": "1",
+            "svc_postgres_on": "1",
+            # rsync deliberately left unticked
+            "action": "review",
+            "_csrf": csrf,
+        }, follow_redirects=False)
+        self.assertEqual(resp.status_code, 302, resp.data[:400])
+        pending = self._pending()
+        self.assertEqual(pending["decoy"]["services"]["rsync"]["enabled"], False)
+        rendered = self.webapp.eng.build_trapster(pending)
+        self.assertNotIn("rsync", rendered["services"])

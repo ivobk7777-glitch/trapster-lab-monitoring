@@ -540,7 +540,8 @@ def decoy():
     error = None
 
     if request.method == "POST":
-        new_role = request.form.get("role", cfg["decoy"]["role"])
+        old_role = cfg["decoy"]["role"]
+        new_role = request.form.get("role", old_role)
         cfg["decoy"]["role"] = new_role
         cfg["decoy"]["hostname"] = request.form.get("hostname", "").strip()
         cfg["decoy"]["domain"] = request.form.get("domain", "").strip()
@@ -554,21 +555,27 @@ def decoy():
             cfg["decoy"]["role"] = "linux_server"
 
         services = {}
-        for svc_name in persona["services"]:
-            enabled = f"svc_{svc_name}_on" in request.form
-            port_raw = request.form.get(f"svc_{svc_name}_port", "").strip()
-            svc = {}
-            if not enabled and persona["services"][svc_name]["enabled"]:
-                svc["enabled"] = False
-            elif enabled and not persona["services"][svc_name]["enabled"]:
-                svc["enabled"] = True
-            if port_raw:
-                try:
-                    svc["port"] = int(port_raw)
-                except ValueError:
-                    error = f"decoy.services.{svc_name}.port: not a number"
-            if svc:
-                services[svc_name] = svc
+        # The submitted form was rendered for the role the page was loaded with. When
+        # the role changes, a service the new role enables by default has no checkbox
+        # in that form, and reading its absence as "unticked" would silently switch it
+        # off (Linux Server -> Network Appliance lost telnet this way). On a role
+        # change, take the new persona's defaults and let the user adjust them after.
+        if cfg["decoy"]["role"] == old_role:
+            for svc_name in persona["services"]:
+                enabled = f"svc_{svc_name}_on" in request.form
+                port_raw = request.form.get(f"svc_{svc_name}_port", "").strip()
+                svc = {}
+                if not enabled and persona["services"][svc_name]["enabled"]:
+                    svc["enabled"] = False
+                elif enabled and not persona["services"][svc_name]["enabled"]:
+                    svc["enabled"] = True
+                if port_raw:
+                    try:
+                        svc["port"] = int(port_raw)
+                    except ValueError:
+                        error = f"decoy.services.{svc_name}.port: not a number"
+                if svc:
+                    services[svc_name] = svc
         cfg["decoy"]["services"] = services
 
         if request.form.get("action") == "review" and not error:
