@@ -90,12 +90,12 @@ echo "  process $PID runs as: $RUNAS"
 echo "  capabilities: $(grep -E '^CapEff' /proc/"$PID"/status) (0000000000000400 = only NET_BIND_SERVICE)"
 grep -q '^CapEff:[[:space:]]*0000000000000400$' /proc/"$PID"/status || { echo "  FAIL: unexpected capability set"; FAIL=1; }
 for p in $TCP_PORTS; do
-  ss -tlnpH "sport = :$p" | grep -q "pid=$PID," || { echo "  FAIL: TCP $p not listening"; FAIL=1; }
+  grep -q "pid=$PID," <<< "$(ss -tlnpH "sport = :$p")" || { echo "  FAIL: TCP $p not listening"; FAIL=1; }
 done
 for p in $UDP_PORTS; do
-  ss -ulnpH "sport = :$p" | grep -q "pid=$PID," || { echo "  FAIL: UDP $p not listening"; FAIL=1; }
+  grep -q "pid=$PID," <<< "$(ss -ulnpH "sport = :$p")" || { echo "  FAIL: UDP $p not listening"; FAIL=1; }
 done
-getfacl -p "$LOG" 2>/dev/null | grep -q '^user:alloy:r' || { echo "  FAIL: Alloy lost read access to $LOG"; FAIL=1; }
+grep -q '^user:alloy:r' <<< "$(getfacl -p "$LOG" 2>/dev/null)" || { echo "  FAIL: Alloy lost read access to $LOG"; FAIL=1; }
 
 if [ "$FAIL" -eq 0 ]; then
   echo

@@ -23,7 +23,7 @@ TO="$(grep -m1 -E '^[[:space:]]*addresses:' "$RULE_DEST" | sed -E 's/^[[:space:]
 [ -n "$TO" ] || die "no recipients in $RULE_DEST: run setup-email-alerts.sh"
 [ "$TO" != "__ALERT_EMAIL__" ] || die "recipients were never set: run setup-email-alerts.sh"
 case "$TO" in *"'"*|*\\*|*"|"*|*"&"*) die "recipients contain ' \\ | or &: run setup-email-alerts.sh" ;; esac
-N="$(printf '%s' "$TO" | tr ',;' '\n\n' | grep -c '@' || true)"
+N="$(printf '%s' "$TO" | tr ',;' '\n' | grep -c '@' || true)"
 echo "  recipients kept ($N address(es))"   # the address itself is not printed
 
 echo "== 3. Install the new rules (backup: $BAK)"

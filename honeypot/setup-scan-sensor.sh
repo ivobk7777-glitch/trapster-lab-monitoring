@@ -54,7 +54,7 @@ id alloy > "$BACKUP/id-alloy.txt"
 echo "  saved config.alloy, id alloy, nft ruleset"
 
 echo "== 3. Let alloy read kernel messages from the journal"
-if id -nG alloy | grep -qw systemd-journal; then
+if grep -qw systemd-journal <<< "$(id -nG alloy)"; then
   echo "  alloy is already in systemd-journal"
 else
   usermod -aG systemd-journal alloy
@@ -96,22 +96,22 @@ echo "== 6. Checks"
 FAIL=0
 ok()  { echo "  OK: $*"; }
 bad() { echo "  FAIL: $*"; FAIL=1; }
-systemctl is-active --quiet trapster && ok "trapster active" || bad "trapster not active"
+if systemctl is-active --quiet trapster; then ok "trapster active"; else bad "trapster not active"; fi
 PID="$(systemctl show -p MainPID --value trapster)"
 RUNAS="$(ps -o user= -p "$PID" | tr -d ' ')"
-[ "$RUNAS" = trapster ] && ok "trapster runs as trapster" || bad "trapster runs as '$RUNAS'"
+if [ "$RUNAS" = trapster ]; then ok "trapster runs as trapster"; else bad "trapster runs as '$RUNAS'"; fi
 for p in $TCP_PORTS; do
-  ss -tlnpH "sport = :$p" | grep -q "pid=$PID," || bad "TCP $p not listening"
+  grep -q "pid=$PID," <<< "$(ss -tlnpH "sport = :$p")" || bad "TCP $p not listening"
 done
 for p in $UDP_PORTS; do
-  ss -ulnpH "sport = :$p" | grep -q "pid=$PID," || bad "UDP $p not listening"
+  grep -q "pid=$PID," <<< "$(ss -ulnpH "sport = :$p")" || bad "UDP $p not listening"
 done
 [ "$FAIL" -eq 0 ] && ok "14 TCP + 2 UDP Trapster ports bound"
-systemctl is-active --quiet hp-scan-sensor && ok "hp-scan-sensor active" || bad "hp-scan-sensor not active"
+if systemctl is-active --quiet hp-scan-sensor; then ok "hp-scan-sensor active"; else bad "hp-scan-sensor not active"; fi
 CHAIN="$("$NFT" list chain inet hp_scan_sensor input 2>&1 || true)"
 case "$CHAIN" in *"policy accept"*) ok "sensor chain policy is accept (log only)" ;; *) bad "sensor chain not loaded with policy accept" ;; esac
-systemctl is-active --quiet alloy && ok "alloy active" || bad "alloy not active"
-getfacl -p "$LOG" 2>/dev/null | grep -q '^user:alloy:r' && ok "alloy can still read $LOG" || bad "alloy lost read access to $LOG"
+if systemctl is-active --quiet alloy; then ok "alloy active"; else bad "alloy not active"; fi
+if grep -q '^user:alloy:r' <<< "$(getfacl -p "$LOG" 2>/dev/null)"; then ok "alloy can still read $LOG"; else bad "alloy lost read access to $LOG"; fi
 
 echo
 if [ "$FAIL" -eq 0 ]; then

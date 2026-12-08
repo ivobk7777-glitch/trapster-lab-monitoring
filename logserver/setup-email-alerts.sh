@@ -15,7 +15,7 @@ END="# END honeypot email alerts"
 die() { echo "STOP: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
 [ -f "$RULE_SRC" ] || die "alert rule not found at $RULE_SRC"
-systemctl show grafana-server -p EnvironmentFiles | grep -q "$ENVFILE" || die "grafana-server does not read $ENVFILE"
+grep -q "$ENVFILE" <<< "$(systemctl show grafana-server -p EnvironmentFiles)" || die "grafana-server does not read $ENVFILE"
 
 echo "== 1. Mail server settings (port 587 with STARTTLS; the lab's upstream provider blocks 465)"
 read -rp "SMTP server host:port [smtp.gmail.com:587]: " SMTP_HOST

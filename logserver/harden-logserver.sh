@@ -37,7 +37,7 @@ echo "  saved loki config"
 echo "== 3. Loki: log level warn"
 install -o root -g loki -m 0640 "$HERE/loki/config.yml" /etc/loki/config.yml
 systemctl restart loki
-for i in $(seq 1 30); do curl -fs -m 2 http://127.0.0.1:3100/ready >/dev/null 2>&1 && break; sleep 2; done
+for _ in $(seq 1 30); do curl -fs -m 2 http://127.0.0.1:3100/ready >/dev/null 2>&1 && break; sleep 2; done
 if ! curl -fs -m 2 http://127.0.0.1:3100/ready >/dev/null 2>&1; then
   echo "  Loki not ready with the new config; restoring the old one"
   install -o root -g loki -m 0640 "$BACKUP/loki-config.yml" /etc/loki/config.yml

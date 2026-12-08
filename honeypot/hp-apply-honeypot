@@ -153,7 +153,7 @@ for p in $PORTS; do
   grep -qE "[:.]$p\$" <<< "$LISTEN" || restore_and_stop "port $p is not listening"
 done
 echo "  services active; $(wc -w <<< "$PORTS") Trapster ports listening"
-CODE="$(curl -sS --cacert "$LOG_CA" --max-time 10 -o /dev/null -w '%{http_code}' "$LOG_CHECK" || echo 000)"
+CODE="$(curl -sS --cacert "$LOG_CA" --max-time 10 -o /dev/null -w '%{http_code}' "$LOG_CHECK")" || CODE=000
 case "$CODE" in
   200|302) echo "  log server reachable (HTTP $CODE)" ;;
   *) restore_and_stop "the log server is not reachable from here (HTTP $CODE)" ;;

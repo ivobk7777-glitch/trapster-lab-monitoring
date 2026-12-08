@@ -12,6 +12,7 @@ trap 'echo "STOP: unexpected error on line $LINENO (exit $?)." >&2' ERR
 # the newest backup already contains the sensor, so it is skipped.
 BACKUP="${1:-}"
 if [ -z "$BACKUP" ]; then
+  # shellcheck disable=SC2012  # these backup dirs are timestamps this repo creates; no odd characters.
   for d in $(ls -1d /root/scan-sensor-backup-* 2>/dev/null | sort -r); do
     if [ -f "$d/config.alloy" ] && ! grep -q 'loki.process "sensor"' "$d/config.alloy"; then BACKUP="$d"; break; fi
   done
@@ -39,6 +40,6 @@ echo "  alloy active"
 echo "== 4. Left in place: alloy stays in the systemd-journal group (harmless: read-only access to logs)"
 
 echo "== 5. Check Trapster"
-systemctl is-active --quiet trapster && echo "  trapster active" || die "trapster is not active"
+if systemctl is-active --quiet trapster; then echo "  trapster active"; else die "trapster is not active"; fi
 echo
 echo "Scan sensor removed."

@@ -22,7 +22,7 @@ report() {
 rm -rf "$IN"
 install -d -m 0700 "$IN"
 for f in $FILES; do
-  CODE="$(curl -sS --cacert "$CA" --max-time 20 --max-filesize 262144 -o "$IN/$f" -w '%{http_code}' "$LOG/agent/$f" || echo 000)"
+  CODE="$(curl -sS --cacert "$CA" --max-time 20 --max-filesize 262144 -o "$IN/$f" -w '%{http_code}' "$LOG/agent/$f")" || CODE=000
   if [ "$CODE" != 200 ]; then
     echo "log server answered $CODE for $f: nothing to apply yet"
     exit 0
@@ -36,6 +36,7 @@ if [ "$SAME" = 1 ]; then
   exit 0
 fi
 
+# shellcheck disable=SC2086  # $FILES must split: it is the three file names, not one.
 BUNDLE="$(cd "$IN" && cat $FILES | sha256sum)"
 if [ -f "$FAILED" ] && [ "$(cat "$FAILED")" = "$BUNDLE" ]; then
   echo "this bundle failed before and has not changed: not retried"

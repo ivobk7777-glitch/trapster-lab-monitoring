@@ -13,6 +13,7 @@ systemctl disable --now hp-pull.timer >/dev/null 2>&1 || true
 systemctl stop hp-pull.service >/dev/null 2>&1 || true
 
 echo "== 2. Restore netplan and the scan allow list from before the first agent apply"
+# shellcheck disable=SC2012  # these backup dirs are timestamps this repo creates; no odd characters.
 OLDEST="$(ls -1d /var/backups/hp-pull/*/ 2>/dev/null | sort | head -n 1 || true)"
 if [ -n "$OLDEST" ] && [ -f "$OLDEST/changed.txt" ]; then
   echo "  using $OLDEST"

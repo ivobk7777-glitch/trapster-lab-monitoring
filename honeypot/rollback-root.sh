@@ -10,6 +10,7 @@ NEW_UNIT=/etc/systemd/system/trapster.service
 die() { echo "STOP: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
 
+# shellcheck disable=SC2012  # these backup dirs are timestamps this repo creates; no odd characters.
 BACKUP="${1:-$(ls -1d /root/trapster-backup-* 2>/dev/null | sort | tail -n 1)}"
 [ -n "$BACKUP" ] && [ -f "$BACKUP/trapster.service.root" ] || die "no backup found in /root/trapster-backup-*"
 OLD_UNIT="$(cat "$BACKUP/unit-path.txt")"
