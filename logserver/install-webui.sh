@@ -99,7 +99,7 @@ if ! systemctl is-active --quiet honeypot-ui; then
 fi
 
 echo "== 9. Checks"
-CODE="$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/login || true)"
+CODE="$(curl -sk -o /dev/null -w '%{http_code}' https://$ADDR:8443/login || true)"
 case "$CODE" in
   200|302) echo "  HTTPS answers on 8443 (HTTP $CODE)" ;;
   *) die "HTTPS on 8443 answered with HTTP $CODE (journalctl -u honeypot-ui -n 50)" ;;
