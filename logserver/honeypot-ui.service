@@ -16,6 +16,7 @@ ExecStart=/usr/bin/gunicorn \
     --keyfile /etc/honeypot-ui/tls/key.pem \
     --workers 1 \
     --threads 4 \
+    --no-control-socket \
     --timeout 60 \
     --access-logfile - \
     app:app
