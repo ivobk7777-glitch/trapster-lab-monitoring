@@ -41,6 +41,16 @@ Kali (192.168.10.10)  --policy 1-->  FortiGate  -->  Servers segment (VLAN 20)
 | `honeypot/hp-scan-sensor.service` | `/etc/systemd/system/` | Loads and unloads the sensor table. |
 | `honeypot/setup-scan-sensor.sh` | linux-server01 | Installs the scan sensor and the new Alloy config, with checks and automatic Alloy restore. |
 | `honeypot/rollback-scan-sensor.sh` | linux-server01 | Removes the scan sensor and restores the previous Alloy config. |
+| `webui/app/`, `webui/engine/`, `webui/personas/` | `/opt/honeypot-ui/` | The Flask page, the validate-and-render engine, and the decoy roles. |
+| `webui/appliance.example.json` | `/etc/honeypot-ui/appliance.json` | Starting settings, copied in when the admin account is created. |
+| `logserver/install-webui.sh` | log-server01 | Installs the management page on HTTPS 8443: user, certificate, sudoers line, ufw rules. |
+| `logserver/honeypot-ui.service` | `/etc/systemd/system/` | Runs the page as `honeypot-ui` under gunicorn, bound to the log server's own address. |
+| `logserver/hp-apply-logserver` | `/usr/local/sbin/` | Root helper: applies the saved alert settings to Grafana, restores them if Grafana rejects them. |
+| `logserver/rollback-webui.sh` | log-server01 | Removes the page. Keeps the settings and certificate unless told to purge. |
+| `honeypot/setup-pull-agent.sh` | linux-server01 | Installs the pull agent and pins the log server's certificate by fingerprint. |
+| `honeypot/hp-pull` | `/usr/local/sbin/` | Every minute: fetch the three files, apply them if they changed, report the result back. |
+| `honeypot/hp-apply-honeypot` | `/usr/local/sbin/` | Validates, backs up, applies, checks, then keeps or rolls back. |
+| `honeypot/rollback-pull-agent.sh` | linux-server01 | Removes the agent and restores netplan and the scan allow list. |
 
 ## Expanded service coverage
 
@@ -301,6 +311,69 @@ new rule through `update-alert-rules.sh`. Safe to run again.
 
 Check later: `journalctl -u logserver-health -n 5 --no-pager`, `df -h /`, and in Grafana
 Alerting → Honeypot: three rules.
+
+## Management web page
+
+A small web page on log-server01 that configures the honeypot without a shell. You change the
+decoy's identity, services, network address and alert settings in a browser; the honeypot fetches
+the result and applies it itself.
+
+```
+Kali --https 8443--> log-server01            linux-server01
+                     the page                the pull agent
+                     renders files   <--pull-- hp-pull, every minute
+                     to /etc/honeypot-ui/current/
+                                              hp-apply-honeypot
+                                              validate, back up, apply, check, keep
+```
+
+The page never reaches into the honeypot. It only writes rendered files; the honeypot pulls them
+over HTTPS, trusting one pinned certificate, and decides for itself whether to keep them.
+
+**Install.** On log-server01, after `install-logserver.sh` and with Grafana running:
+
+```
+sudo bash logserver/install-webui.sh
+```
+
+It prints the certificate fingerprint at the end. Give that to the honeypot:
+
+```
+sudo bash honeypot/setup-pull-agent.sh SHA256:<fingerprint from above>
+```
+
+Then from Kali open `https://192.168.20.20:8443/`, accept the self-signed certificate, and create
+the admin account on first use. ufw allows 8443 from Kali and the honeypot only.
+
+**What it changes.** Three files reach the honeypot: `trapster.generated.conf` (the decoy's
+services and banners), `netplan.yaml` (its network address) and `scan-allow.nft` (sources the scan
+sensor ignores). Alert settings stay on the log server and are applied to Grafana by
+`hp-apply-logserver`. Everything else the page renders is written but never installed.
+
+**Safety.** Nothing is applied until it validates: the config must parse, `netplan generate` must
+accept the new file alongside the existing ones, and `nft -c` must accept the allow list. The
+previous files are backed up to `/var/backups/hp-pull/<timestamp>` first. A netplan change arms a
+60-second rollback before it is written, so a config that cuts the honeypot off restores itself
+without anyone at the console. After applying, the agent checks that Trapster, Alloy and the scan
+sensor are active, that every configured port is listening, and that the log server is still
+reachable; if any check fails it restores the backup and stops. A bundle that failed is not
+retried until it changes, so a bad config cannot thrash once a minute.
+
+Tested on the lab VMs (8 Dec 2026): a deliberately wrong address applied cleanly, failed the
+reachability check, and the honeypot restored its own netplan and came back unattended.
+
+**Checks:** `journalctl -u hp-pull -n 20 --no-pager` on linux-server01 — `no change` when the two
+sides agree, `OK: applied ...` after a change. `systemctl is-active honeypot-ui` on log-server01.
+
+**Undo:** `sudo bash logserver/rollback-webui.sh` removes the page (add `--purge` to drop the
+settings, admin account and certificate too); `sudo bash honeypot/rollback-pull-agent.sh` removes
+the agent and restores netplan and the scan allow list from before its first apply.
+
+**Limits.** The agent is authenticated by source IP only, which is acceptable here because the
+pulled files hold no secrets. The decoy's MAC and DNS servers have no field on the page and must be
+edited in `/etc/honeypot-ui/appliance.json`. The apply's health check reaches the log server by IP,
+so it cannot catch a broken DNS setting — check `resolvectl status` by hand after changing it.
+"Send test email" is not implemented.
 
 ## Install
 
