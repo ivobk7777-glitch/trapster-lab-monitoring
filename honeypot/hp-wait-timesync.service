@@ -1,0 +1,15 @@
+[Unit]
+Description=Wait for the system clock before the honeypot stack starts (this board has no RTC)
+Documentation=man:timedatectl(1)
+After=network-online.target systemd-timesyncd.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/hp-wait-timesync 120
+# The script gives up by itself at 120 s; this is only a backstop.
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

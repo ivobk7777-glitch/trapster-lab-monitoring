@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Wait, with a bound, for the system clock before the honeypot stack starts.
+# Installed as /usr/local/sbin/hp-wait-timesync. Runs as root from hp-wait-timesync.service.
+#
+# Why: the Raspberry Pi 4 has no real-time clock. After a power cut it boots with the clock in
+# the past until NTP answers. Trapster writes its own timestamp into every event and
+# config.alloy uses that timestamp (stage.timestamp), so events written during that window land
+# in Loki under the wrong time - and because the appliance is also the log server, both sides are
+# wrong together and nothing looks broken.
+#
+# This never blocks the stack for ever. After the timeout it says so in the journal and exits 0:
+# a honeypot with a wrong clock is still better than no honeypot.
+#   hp-wait-timesync [seconds]     default 120
+set -euo pipefail
+
+TIMEOUT="${1:-120}"
+synced() { [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ]; }
+
+if synced; then
+  echo "clock already synchronised: $(date -Is)"
+  exit 0
+fi
+
+echo "waiting up to ${TIMEOUT}s for the clock (this board has no RTC); now reads $(date -Is)"
+for ((i = 1; i <= TIMEOUT; i++)); do
+  sleep 1
+  if synced; then
+    echo "clock synchronised after ${i}s: $(date -Is)"
+    exit 0
+  fi
+done
+
+echo "WARNING: still not synchronised after ${TIMEOUT}s; starting anyway with $(date -Is)." >&2
+echo "WARNING: event timestamps until the clock catches up will be wrong (check: timedatectl)." >&2
+exit 0

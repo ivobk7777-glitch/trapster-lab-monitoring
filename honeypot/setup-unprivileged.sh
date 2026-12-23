@@ -18,6 +18,9 @@ die() { echo "STOP: $*" >&2; exit 1; }
 trap 'echo "STOP: unexpected error on line $LINENO (exit $?). Trapster was not changed if this is before step 6." >&2' ERR
 
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
+for f in "$HERE/trapster.service" "$HERE/hp-wait-timesync" "$HERE/hp-wait-timesync.service"; do
+  [ -f "$f" ] || die "missing $f (git pull?)"
+done
 [ -f "$OLD/main.py" ] || die "no Trapster checkout at $OLD"
 [ -f "$OLD/trapster.generated.conf" ] || die "no trapster.generated.conf in $OLD"
 [ -x "$OLD/venv/bin/pip" ] || die "no venv at $OLD/venv"
@@ -74,6 +77,13 @@ if id alloy >/dev/null 2>&1; then setfacl -m u:alloy:r "$LOG"; fi
 install -o root -g root -m 0644 "$HERE/logrotate-trapster-community" /etc/logrotate.d/trapster-community
 
 echo "== 8. Install the unprivileged unit and start"
+# trapster.service waits for hp-wait-timesync: this board may have no real-time clock, and
+# Trapster stamps every event with the time it believes. install-alloy.sh installs the same two
+# files; doing it here too keeps this script self-contained.
+install -o root -g root -m 0750 "$HERE/hp-wait-timesync" /usr/local/sbin/hp-wait-timesync
+install -o root -g root -m 0644 "$HERE/hp-wait-timesync.service" /etc/systemd/system/hp-wait-timesync.service
+systemctl daemon-reload
+systemctl enable hp-wait-timesync.service >/dev/null
 install -o root -g root -m 0644 "$HERE/trapster.service" "$UNIT_DEST"
 systemctl daemon-reload
 systemctl enable --quiet trapster

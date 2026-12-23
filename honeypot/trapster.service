@@ -1,7 +1,10 @@
 [Unit]
 Description=Trapster Community honeypot (unprivileged)
-After=network-online.target
-Wants=network-online.target
+# hp-wait-timesync: the appliance board has no RTC, and Trapster writes its own timestamp into
+# every event, so starting before the clock is synchronised puts wrong times into Loki. On the
+# lab VMs the unit returns at once, because their clock is already right.
+After=network-online.target hp-wait-timesync.service
+Wants=network-online.target hp-wait-timesync.service
 
 [Service]
 Type=simple

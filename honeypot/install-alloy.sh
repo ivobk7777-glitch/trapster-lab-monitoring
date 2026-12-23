@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 export DEBIAN_FRONTEND=noninteractive
 LOG=/var/log/trapster-community.log
 
-echo "== 1/5 Grafana apt repository"
+echo "== 1/6 Grafana apt repository"
 apt-get update
 apt-get install -y apt-transport-https software-properties-common wget gpg acl
 mkdir -p /etc/apt/keyrings
@@ -17,20 +17,33 @@ chmod 644 /etc/apt/keyrings/grafana.gpg
 echo "deb [signed-by=/etc/apt/keyrings/grafana.gpg] https://apt.grafana.com stable main" > /etc/apt/sources.list.d/grafana.list
 apt-get update
 
-echo "== 2/5 Package"
+echo "== 2/6 Package"
 apt-get install -y alloy
 # The scan sensor pipeline reads kernel messages from the journal (honeypot/scan-sensor.nft).
 grep -qw systemd-journal <<< "$(id -nG alloy)" || usermod -aG systemd-journal alloy
 
-echo "== 3/5 Alloy config"
-install -o root -g alloy -m 0640 "$HERE/config.alloy" /etc/alloy/config.alloy
+echo "== 3/6 The clock: nothing ships events before NTP answers"
+# This board may have no real-time clock. Alloy ships each event under Trapster's own timestamp,
+# so starting it with the clock in the past writes wrong times into Loki. hp-wait-timesync waits
+# up to 120 s and then gives up, so a missing NTP server can never keep the honeypot down.
+install -o root -g root -m 0750 "$HERE/hp-wait-timesync" /usr/local/sbin/hp-wait-timesync
+install -o root -g root -m 0644 "$HERE/hp-wait-timesync.service" /etc/systemd/system/hp-wait-timesync.service
+systemctl daemon-reload
+systemctl enable hp-wait-timesync.service >/dev/null
+echo "  hp-wait-timesync installed and enabled"
 
-echo "== 4/5 Let the alloy user read the Trapster log, and rotate it weekly"
+echo "== 4/6 Alloy config"
+install -o root -g alloy -m 0640 "$HERE/config.alloy" /etc/alloy/config.alloy
+install -d -m 0755 /etc/systemd/system/alloy.service.d
+install -o root -g root -m 0644 "$HERE/alloy-time-sync.conf" /etc/systemd/system/alloy.service.d/10-time-sync.conf
+systemctl daemon-reload
+
+echo "== 5/6 Let the alloy user read the Trapster log, and rotate it weekly"
 touch "$LOG"
 setfacl -m u:alloy:r "$LOG"
 install -o root -g root -m 0644 "$HERE/logrotate-trapster-community" /etc/logrotate.d/trapster-community
 
-echo "== 5/5 Start"
+echo "== 6/6 Start"
 systemctl enable alloy >/dev/null
 systemctl restart alloy
 sleep 5
