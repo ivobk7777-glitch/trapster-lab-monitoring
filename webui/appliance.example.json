@@ -2,7 +2,7 @@
   "schema_version": 1,
   "management": {
     "mode": "dhcp_fallback",
-    "interface": "ens18",
+    "interface": "eth1",
     "fallback_address": "192.168.20.30/24",
     "fallback_gateway": "192.168.20.1",
     "fallback_dns": ["192.168.20.1"]
@@ -11,7 +11,7 @@
     "role": "linux_server",
     "hostname": "app01",
     "domain": "corp.local",
-    "interface": "ens18",
+    "interface": "eth0",
     "address": "192.168.20.10/24",
     "gateway": "192.168.20.1",
     "dns": ["192.168.20.1"],

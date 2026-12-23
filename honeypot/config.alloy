@@ -70,7 +70,8 @@ loki.process "sensor" {
   }
 
   // Example (IPv4; IPv6 lines have other fields between DST= and PROTO=):
-  // hp-scan syn: IN=ens18 OUT= MAC=... SRC=192.168.10.10 DST=192.168.20.10 LEN=44 ... PROTO=TCP SPT=51234 DPT=22 WINDOW=1024 RES=0x00 SYN URGP=0
+  // IN= is the decoy interface: ens18 on the lab VM, eth0 on the appliance.
+  // hp-scan syn: IN=eth0 OUT= MAC=... SRC=192.168.10.10 DST=192.168.20.10 LEN=44 ... PROTO=TCP SPT=51234 DPT=22 WINDOW=1024 RES=0x00 SYN URGP=0
   stage.regex {
     expression = `^hp-scan (?P<scan>[a-z]+): IN=(?P<iface>\S*) .*?SRC=(?P<src_ip>\S+) DST=(?P<dst_ip>\S+) .*?PROTO=TCP SPT=(?P<src_port>[0-9]+) DPT=(?P<dst_port>[0-9]+)`
   }

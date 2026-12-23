@@ -1,0 +1,20 @@
+# Give the USB ethernet adapter a stable name on the appliance.
+#
+# The Raspberry Pi has one built-in NIC, eth0, which is the decoy. The USB adapter carries the
+# management address, and the kernel names it after its MAC (enx00e04c680001), which is different
+# on every adapter and ugly in every config file. This file renames it to eth1, which is what
+# webui/appliance.example.json expects.
+#
+# Install (replace the MAC with the real one from "ip -br link"):
+#   sudo cp honeypot/mgmt-nic.link.example /etc/systemd/network/10-mgmt-nic.link
+#   sudo sed -i 's/00:e0:4c:68:00:01/<the adapter's MAC>/' /etc/systemd/network/10-mgmt-nic.link
+#   sudo update-initramfs -u && sudo reboot
+#
+# Check afterwards with "ip -br link": eth0 (built-in) and eth1 (USB).
+# This renames one named adapter only, so the built-in eth0 is never touched.
+
+[Match]
+MACAddress=00:e0:4c:68:00:01
+
+[Link]
+Name=eth1
