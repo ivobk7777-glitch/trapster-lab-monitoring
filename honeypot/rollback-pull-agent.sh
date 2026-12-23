@@ -8,6 +8,9 @@ set -euo pipefail
 die() { echo "STOP: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
 
+# Must match NETPLAN_FILE in hp-apply-honeypot.
+NETPLAN_FILE=/etc/netplan/00-installer-config.yaml
+
 echo "== 1. Stop the timer"
 systemctl disable --now hp-pull.timer >/dev/null 2>&1 || true
 systemctl stop hp-pull.service >/dev/null 2>&1 || true
@@ -19,9 +22,9 @@ if [ -n "$OLDEST" ] && [ -f "$OLDEST/changed.txt" ]; then
   echo "  using $OLDEST"
   if grep -qx netplan "$OLDEST/changed.txt"; then
     if [ -f "$OLDEST/netplan.yaml.absent" ]; then
-      rm -f /etc/netplan/00-installer-config.yaml
+      rm -f "$NETPLAN_FILE"
     else
-      install -o root -g root -m 0600 "$OLDEST/netplan.yaml" /etc/netplan/00-installer-config.yaml
+      install -o root -g root -m 0600 "$OLDEST/netplan.yaml" "$NETPLAN_FILE"
     fi
     netplan apply || echo "  WARNING: netplan apply failed; check the netplan files by hand"
     systemctl restart trapster || echo "  WARNING: trapster did not restart"

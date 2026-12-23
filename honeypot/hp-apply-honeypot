@@ -8,7 +8,10 @@
 set -euo pipefail
 
 TRAP_CONF=/opt/trapster-community/trapster.generated.conf
+# netplan reads every file in /etc/netplan in lexical order and the last one wins, so the name
+# matters: a file sorting after this one would override the decoy address. Set it once, here.
 NETPLAN_FILE=/etc/netplan/00-installer-config.yaml
+NETPLAN_NAME="${NETPLAN_FILE##*/}"
 STATE=/var/lib/hp-pull
 APPLIED="$STATE/applied"
 BACKUP_ROOT=/var/backups/hp-pull
@@ -76,9 +79,18 @@ NP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$NP_ROOT"' EXIT
 mkdir -p "$NP_ROOT/etc/netplan"
 cp -a /etc/netplan/. "$NP_ROOT/etc/netplan/"
-install -m 0600 "$DIR/netplan.yaml" "$NP_ROOT/etc/netplan/00-installer-config.yaml"
+install -m 0600 "$DIR/netplan.yaml" "$NP_ROOT/etc/netplan/$NETPLAN_NAME"
 netplan generate --root-dir "$NP_ROOT" >/dev/null 2>&1 || die "netplan rejected netplan.yaml (run netplan generate for details)"
 echo "  netplan.yaml: netplan accepts it with the existing netplan files"
+
+# Ubuntu's Raspberry Pi image ships /etc/netplan/50-cloud-init.yaml, which sorts after
+# 00-installer-config.yaml and would therefore win: the decoy address would be written, applied
+# and then silently overridden by cloud-init's DHCP, with every check below still passing.
+# setup-pull-agent.sh clears this at install time; refuse to apply if it comes back.
+LATER="$(find /etc/netplan -maxdepth 1 -type f \( -name '*.yaml' -o -name '*.yml' \) -printf '%f\n' 2>/dev/null \
+          | sort | awk -v n="$NETPLAN_NAME" '$0 > n' | tr '\n' ' ')"
+[ -z "$LATER" ] || die "these netplan files are read after $NETPLAN_NAME and would override the decoy address: $LATER (remove them, or re-run honeypot/setup-pull-agent.sh)"
+echo "  netplan.yaml: no other netplan file overrides $NETPLAN_NAME"
 
 nft -c -f "$DIR/scan-allow.nft" >/dev/null 2>&1 || die "nft rejected scan-allow.nft (the sensor table must be loaded)"
 echo "  scan-allow.nft: nft accepts it"
