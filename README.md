@@ -51,6 +51,10 @@ Kali (192.168.10.10)  --policy 1-->  FortiGate  -->  Servers segment (VLAN 20)
 | `honeypot/hp-pull` | `/usr/local/sbin/` | Every minute: fetch the three files, apply them if they changed, report the result back. |
 | `honeypot/hp-apply-honeypot` | `/usr/local/sbin/` | Validates, backs up, applies, checks, then keeps or rolls back. |
 | `honeypot/rollback-pull-agent.sh` | linux-server01 | Removes the agent and restores netplan and the scan allow list. |
+| `honeypot/hp-wait-timesync` | `/usr/local/sbin/` | Waits up to 120 s for the clock before Trapster and Alloy start, then gives up. For boards with no RTC (see "Running on the appliance"). |
+| `honeypot/hp-wait-timesync.service` | `/etc/systemd/system/` | The oneshot unit that runs it at boot. |
+| `honeypot/alloy-time-sync.conf` | `/etc/systemd/system/alloy.service.d/10-time-sync.conf` | Makes Alloy wait for the same unit. |
+| `honeypot/mgmt-nic.link.example` | `/etc/systemd/network/10-mgmt-nic.link` | Optional: renames the USB ethernet adapter to `eth1`. Not installed by any script — copy it and put the real MAC in. |
 
 ## Expanded service coverage
 
@@ -397,6 +401,47 @@ sudo bash honeypot/install-alloy.sh
 
 Then from Kali open `http://192.168.20.20:3000`, log in with `admin` / `admin`, set a new
 password, and open Dashboards → Honeypot → Trapster honeypot.
+
+## Running on the appliance (Raspberry Pi)
+
+The lab runs on two Ubuntu VMs; the appliance is one Raspberry Pi 4 running the same code. Four
+things differ, and all four are handled in the repo rather than by hand.
+
+**The netplan filename.** netplan reads every file in `/etc/netplan` in lexical order and the
+last one wins. Ubuntu's Raspberry Pi image boots from `50-cloud-init.yaml`, which sorts *after*
+the `00-installer-config.yaml` that `hp-apply-honeypot` writes — so without this, the decoy
+address would be written, validated, applied, and then silently overridden by cloud-init's DHCP
+with every check still passing. `setup-pull-agent.sh` now disables cloud-init's network config
+and either renames that file to `00-installer-config.yaml` (when there is nothing of ours yet,
+so the address in use does not change) or moves it aside, applies, and checks the log server is
+still reachable — putting it back if it is not. `hp-apply-honeypot` refuses to apply at all if a
+later-sorting file reappears.
+
+**Interface names.** The VMs use `ens18`. On the Pi the built-in NIC is `eth0` and carries the
+decoy; the USB adapter carries the management address. `webui/appliance.example.json` ships
+`eth0` and `eth1` for that reason. The kernel names a USB adapter `enx<mac>`, so to make `eth1`
+real, copy `honeypot/mgmt-nic.link.example` to `/etc/systemd/network/10-mgmt-nic.link`, put the
+adapter's own MAC in it, `update-initramfs -u` and reboot. Check with `ip -br link`.
+
+**The clock.** A Pi 4 has no real-time clock, so after a power cut it boots with the time in the
+past. Trapster stamps every event itself and `config.alloy` ships events under that stamp, so
+starting before NTP answers writes wrong times into Loki — and because the appliance is also the
+log server, both ends are wrong together and nothing looks broken. `trapster.service` and Alloy
+now start after `hp-wait-timesync.service`, which waits up to 120 seconds and then gives up with
+a warning in the journal: a missing NTP server can never keep the honeypot down.
+
+Test it once, deliberately: power the box off, unplug the network, power it on, plug the network
+back in, and check `journalctl -u hp-wait-timesync` and the time on the first Trapster event in
+Grafana.
+
+**Boot media.** Boot and log to a USB 3.0 SSD, never a microSD card: Loki and journald write
+continuously and SD cards die from that. A Pi 4 only boots from USB once its bootloader EEPROM
+has been updated, which is done once from Raspberry Pi OS on a card (`rpi-eeprom-update -a`,
+then boot order USB).
+
+Nothing above changes how the stack behaves on the lab VMs: there is no `50-cloud-init.yaml`
+there, `ens18` keeps working because the name comes from the settings file, and
+`hp-wait-timesync` returns at once on a machine whose clock is already synchronised.
 
 ## Checks
 
