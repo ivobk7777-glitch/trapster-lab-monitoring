@@ -11,6 +11,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=appliance/lib.sh
+. "$HERE/../appliance/lib.sh"
 SYS="$HERE/system"
 BACKUP="/root/logserver-backup-$(date +%Y%m%d-%H%M%S)"
 
@@ -35,7 +37,9 @@ journalctl --disk-usage > "$BACKUP/journal-usage.txt" 2>&1 || true
 echo "  saved loki config"
 
 echo "== 3. Loki: log level warn"
-install -o root -g loki -m 0640 "$HERE/loki/config.yml" /etc/loki/config.yml
+hp_render_loki "$HERE/loki/config.yml" > /etc/loki/config.yml
+chown root:loki /etc/loki/config.yml
+chmod 0640 /etc/loki/config.yml
 systemctl restart loki
 for _ in $(seq 1 30); do curl -fs -m 2 http://127.0.0.1:3100/ready >/dev/null 2>&1 && break; sleep 2; done
 if ! curl -fs -m 2 http://127.0.0.1:3100/ready >/dev/null 2>&1; then

@@ -55,6 +55,11 @@ Kali (192.168.10.10)  --policy 1-->  FortiGate  -->  Servers segment (VLAN 20)
 | `honeypot/hp-wait-timesync.service` | `/etc/systemd/system/` | The oneshot unit that runs it at boot. |
 | `honeypot/alloy-time-sync.conf` | `/etc/systemd/system/alloy.service.d/10-time-sync.conf` | Makes Alloy wait for the same unit. |
 | `honeypot/mgmt-nic.link.example` | `/etc/systemd/network/10-mgmt-nic.link` | Optional: renames the USB ethernet adapter to `eth1`. Not installed by any script — copy it and put the real MAC in. |
+| `honeypot/install-trapster.sh` | run on the Pi | Fresh, unprivileged Trapster install, same version as the lab. |
+| `appliance/setup-appliance.sh` | `/usr/local/sbin/hp-setup-appliance` | Prepares one machine for the whole stack; undoes itself after 5 minutes unless confirmed. |
+| `appliance/lib.sh` | `/usr/local/lib/honeypot-appliance/` | Shared settings and the one-box versions of the config files. |
+| `appliance/hp-firewall.nft`, `.service` | `/etc/hp-firewall/`, `/etc/systemd/system/` | One-box firewall. |
+| `appliance/hp-wait-decoy`, `trapster-decoy.conf` | `/usr/local/sbin/`, `trapster.service.d/` | Stop Trapster from starting without a decoy address. |
 
 ## Expanded service coverage
 
@@ -434,14 +439,57 @@ Test it once, deliberately: power the box off, unplug the network, power it on, 
 back in, and check `journalctl -u hp-wait-timesync` and the time on the first Trapster event in
 Grafana.
 
-**Boot media.** Boot and log to a USB 3.0 SSD, never a microSD card: Loki and journald write
-continuously and SD cards die from that. A Pi 4 only boots from USB once its bootloader EEPROM
+**Boot media.** Prefer a USB 3.0 SSD: Loki and journald write continuously, which wears a microSD
+card out. A card is acceptable for a short test if the results are copied off it. A Pi 4 only boots from USB once its bootloader EEPROM
 has been updated, which is done once from Raspberry Pi OS on a card (`rpi-eeprom-update -a`,
 then boot order USB).
 
 Nothing above changes how the stack behaves on the lab VMs: there is no `50-cloud-init.yaml`
 there, `ens18` keeps working because the name comes from the settings file, and
 `hp-wait-timesync` returns at once on a machine whose clock is already synchronised.
+
+### Installing everything on one box
+
+In the lab the decoy and the log server are two VMs. On the Pi they are one machine, and
+`appliance/setup-appliance.sh` prepares it. It writes `/etc/honeypot-appliance.env`; the other install
+scripts read that file through `appliance/lib.sh`. Without the file they use the lab's addresses, so
+nothing changes on the VMs.
+
+| | Lab (two VMs) | One box |
+|---|---|---|
+| Alloy to Loki, agent to page | `192.168.20.20` | `127.0.0.1`; Loki listens on loopback only |
+| Firewall | ufw on the log server | `hp-firewall`: 3000, 3100, 8443 and SSH answer "closed" on the decoy interface |
+| SSH | Proxmox console | port 2222 on the management interface; 22 belongs to the decoy |
+| Decoy's network file | default route | own routing table; the default route stays with management |
+| Management network | separate VM | own file, `00-hp-management.yaml`, which the web page never rewrites |
+| Scan sensor | every interface but `lo` | the decoy interface only |
+
+Trapster binds to `0.0.0.0` when its interface has no address, which on one box would put the decoy on
+the management network. `ignore-carrier` keeps the address while the cable is out, and
+`hp-wait-decoy` refuses to start Trapster without one.
+
+Order, from the cloned repo on the Pi:
+
+```
+sudo bash appliance/setup-appliance.sh --decoy-addr 192.168.0.50/24 --decoy-gw 192.168.0.1
+# log in again with: ssh -p 2222 ..., then within 5 minutes:
+sudo hp-setup-appliance --keep
+sudo bash logserver/install-logserver.sh
+sudo bash honeypot/install-alloy.sh
+sudo bash honeypot/install-trapster.sh
+sudo bash honeypot/setup-scan-sensor.sh
+sudo bash logserver/install-webui.sh
+sudo bash honeypot/setup-pull-agent.sh SHA256:<fingerprint printed by install-webui.sh>
+```
+
+`--mgmt-if` is `wlan0` unless given; use `eth1` with the USB adapter. Email alerts and
+`harden-logserver.sh` follow as in the lab.
+
+**Known limits.** Both the admin account and the SMTP password now sit on the machine attackers are
+invited onto. Links in alert emails use the management address from the day of the setup, so give the
+box a fixed address (or DHCP reservation) before relying on them. If decoy and management share one
+network, as on a home bench, an attacker there can still scan the management address directly: only
+separate networks hide it.
 
 ## Checks
 

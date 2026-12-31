@@ -139,11 +139,19 @@ def _check_setting(service, key, value, rule, field):
 
 # ---------- validation of the whole settings file ----------
 
+def is_one_box(app):
+    """True when decoy and management run on the same machine (the Raspberry Pi appliance)."""
+    return app.get("layout") == "one_box"
+
+
 def validate(app, catalog=None):
     """Raise Invalid on the first bad value; return the merged persona on success."""
     catalog = catalog or load_catalog()
     if app.get("schema_version") != 1:
         raise Invalid("schema_version: only version 1 is supported")
+
+    if app.get("layout", "two_box") not in ("two_box", "one_box"):
+        raise Invalid("layout: choose two_box or one_box")
 
     m = app.get("management") or {}
     if m.get("mode") not in ("dhcp_fallback", "static"):
@@ -165,6 +173,8 @@ def validate(app, catalog=None):
         raise Invalid("decoy.domain: a domain like corp.local")
     if not RE_IFACE.match(d.get("interface", "")):
         raise Invalid("decoy.interface: not an interface name")
+    if is_one_box(app) and d["interface"] == m["interface"]:
+        raise Invalid("decoy.interface: must differ from the management interface")
     dip = _cidr(d.get("address"), "decoy.address")
     dgw = _ipv4(d.get("gateway"), "decoy.gateway")
     if dgw not in dip.network:
@@ -285,6 +295,8 @@ def render_decoy_netplan(app):
     """The file that replaces /etc/netplan/00-installer-config.yaml on the honeypot (same layout as the installer's)."""
     d = app["decoy"]
     nic = d["interface"]
+    if is_one_box(app):
+        return _render_one_box_netplan(d, nic)
     if d.get("vlan"):
         body = {"addresses": [d["address"]], "routes": [{"to": "default", "via": d["gateway"]}],
                 "nameservers": {"addresses": d.get("dns", [])}, "dhcp4": False}
@@ -305,6 +317,36 @@ def render_decoy_netplan(app):
         lines += [f"      set-name: {nic}"]
     lines += ["  version: 2"]
     return "\n".join(lines) + "\n"
+
+
+ONE_BOX_TABLE = 100
+
+
+def _render_one_box_netplan(d, nic):
+    """Decoy address when the same machine also has a management interface.
+
+    The default route stays with the management network, so updates and alert emails never leave
+    through the decoy. Only traffic from the decoy's own address uses the decoy's gateway (its own
+    routing table). ignore-carrier keeps the address while the cable is out: without an address
+    Trapster would listen on every interface, the management one included.
+    """
+    net = ipaddress.ip_interface(d["address"]).network
+    body = {"dhcp4": False, "dhcp6": False, "accept-ra": False, "link-local": [], "ignore-carrier": True,
+            "optional": True, "addresses": [d["address"]],
+            "routes": [{"to": "default", "via": d["gateway"], "table": ONE_BOX_TABLE},
+                       {"to": str(net), "scope": "link", "table": ONE_BOX_TABLE}],
+            "routing-policy": [{"from": str(ipaddress.ip_interface(d["address"]).ip), "table": ONE_BOX_TABLE}]}
+    nic_body = dict(body)
+    if d.get("mac"):
+        nic_body["macaddress"] = d["mac"]
+    if not d.get("vlan"):
+        return NETPLAN_HEADER + "\n" + _yaml({"network": {"version": 2, "ethernets": {nic: nic_body}}})
+    name = f"{nic}.{d['vlan']}"
+    parent = {"dhcp4": False, "dhcp6": False, "accept-ra": False, "link-local": [], "ignore-carrier": True, "optional": True}
+    if d.get("mac"):
+        parent["macaddress"] = d["mac"]
+    return NETPLAN_HEADER + "\n" + _yaml({"network": {"version": 2, "ethernets": {nic: parent},
+                                                      "vlans": {name: dict(body, id=d["vlan"], link=nic)}}})
 
 
 def render_mgmt_dhcpcd(app):

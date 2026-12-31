@@ -120,7 +120,8 @@ else:
 app.config.update(
     HP_UI_MODE=MODE,
     AGENT_DIR=CURRENT_DIR,
-    AGENT_CLIENTS=("192.168.20.10",),
+    # install-webui.sh sets this; on the one-box appliance the agent comes from 127.0.0.1.
+    AGENT_CLIENTS=tuple(os.environ.get("HP_AGENT_CLIENTS", "192.168.20.10").split()),
     AGENT_RESULT_FILE=os.path.join(DATA_DIR, "agent-result.json"),
     MAX_CONTENT_LENGTH=16 * 1024,
 )

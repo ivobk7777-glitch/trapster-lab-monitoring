@@ -28,6 +28,28 @@ class LabNetplan(unittest.TestCase):
         self.assertNotIn("match:", text)
         self.assertNotIn("set-name", text)
 
+class OneBoxNetplan(unittest.TestCase):
+    """The appliance: decoy and management on the same machine."""
+    def setUp(self):
+        self.app = load("../appliance.example.json"); self.app["layout"] = "one_box"
+    def test_default_route_stays_with_management(self):
+        eng.validate(self.app)
+        text = eng.render_decoy_netplan(self.app)
+        self.assertIn("  - to: default\n          via: 192.168.20.1\n          table: 100", text)
+        self.assertIn("  - from: 192.168.20.10\n          table: 100", text)
+        self.assertIn("ignore-carrier: true", text)      # no address -> Trapster binds to 0.0.0.0
+        self.assertNotIn("nameservers", text)
+        self.assertNotIn("eth1", text)                   # management has its own file
+    def test_vlan(self):
+        self.app["decoy"]["vlan"] = 20
+        text = eng.render_decoy_netplan(self.app)
+        self.assertIn("    eth0.20:", text); self.assertEqual(text.count("addresses: "), 1)
+    def test_refusals(self):
+        self.app["management"]["interface"] = "eth0"
+        with self.assertRaises(eng.Invalid): eng.validate(self.app)
+        self.app["management"]["interface"] = "eth1"; self.app["layout"] = "three_box"
+        with self.assertRaises(eng.Invalid): eng.validate(self.app)
+
 class Personas(unittest.TestCase):
     def setUp(self): self.app = load("../appliance.example.json")
     def test_every_selectable_persona_is_valid(self):

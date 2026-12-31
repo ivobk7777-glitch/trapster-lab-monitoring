@@ -4,7 +4,11 @@
 # Only the log server's pinned certificate is trusted. A bundle that failed is not retried until it changes.
 set -euo pipefail
 
-LOG=https://192.168.20.20:8443
+# On the one-box appliance the log server is this machine (appliance/setup-appliance.sh).
+HP_LOG_HOST=192.168.20.20
+# shellcheck disable=SC1091
+if [ -f /etc/honeypot-appliance.env ]; then . /etc/honeypot-appliance.env; fi
+LOG="https://$HP_LOG_HOST:8443"
 CA=/etc/hp-pull/log-server.pem
 STATE=/var/lib/hp-pull
 IN="$STATE/incoming"

@@ -6,6 +6,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=appliance/lib.sh
+. "$HERE/../appliance/lib.sh"
 ENVFILE=/etc/default/grafana-server
 RULE_SRC="$HERE/grafana/provisioning/alerting/trapster-alerts.yaml"
 RULE_DEST=/etc/grafana/provisioning/alerting/trapster-alerts.yaml
@@ -54,7 +56,7 @@ sed -i "/^$BEGIN\$/,/^$END\$/d" "$ENVFILE"
   echo "GF_SMTP_PASSWORD='$SMTP_PASS'"
   echo "GF_SMTP_FROM_ADDRESS='$FROM'"
   echo "GF_SMTP_FROM_NAME='Honeypot appliance'"
-  echo "GF_SERVER_ROOT_URL='http://192.168.20.20:3000/'"
+  echo "GF_SERVER_ROOT_URL='http://$HP_PUBLIC_HOST:3000/'"
   echo "$END"
 } >> "$ENVFILE"
 chown root:root "$ENVFILE"
@@ -63,7 +65,7 @@ unset SMTP_PASS
 
 echo "== 4. Install the alert rule, contact point and notification policy"
 install -d -o root -g grafana -m 0755 "$(dirname "$RULE_DEST")"
-sed "s|__ALERT_EMAIL__|$TO|" "$RULE_SRC" > "$RULE_DEST.tmp"
+hp_render_rules "$RULE_SRC" | sed "s|__ALERT_EMAIL__|$TO|" > "$RULE_DEST.tmp"
 grep -q "addresses: $TO\$" "$RULE_DEST.tmp" || die "could not write the recipient into the rule"
 install -o root -g grafana -m 0640 "$RULE_DEST.tmp" "$RULE_DEST"
 rm -f "$RULE_DEST.tmp"
@@ -81,6 +83,6 @@ fi
 
 echo
 echo "Done. Test end to end from Kali:"
-echo "  curl -m 5 -s -o /dev/null http://192.168.20.10/alerttest"
+echo "  curl -m 5 -s -o /dev/null http://$HP_DECOY_HOST/alerttest"
 echo "An email from '$FROM' to '$TO' should arrive within about 2 minutes."
 echo "In Grafana: Alerting -> Alert rules -> Honeypot -> 'Honeypot touched' shows the state."

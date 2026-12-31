@@ -5,6 +5,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=appliance/lib.sh
+. "$HERE/../appliance/lib.sh"
 SRC="$HERE/trapster.generated.conf"
 DEST_DIR="/opt/trapster-community"
 DEST="$DEST_DIR/trapster.generated.conf"
@@ -23,14 +25,16 @@ if [ -f "$DEST" ]; then
 fi
 
 echo "== Install the new config"
-install -o root -g root -m 0644 "$SRC" "$DEST"
+hp_render_trapster "$SRC" > "$DEST"
+chown root:root "$DEST"
+chmod 0644 "$DEST"
 
 echo "== Restart Trapster"
 systemctl restart trapster
 sleep 4
 systemctl is-active trapster
 
-echo "== Listeners now bound on 192.168.20.10"
+echo "== Listeners now bound on $HP_DECOY_HOST"
 ss -tulpnH 2>/dev/null | grep -E 'python' | awk '{print $1, $5}' | sort -t: -k2 -n || true
 echo "Runs as: $(ps -o user= -p "$(systemctl show -p MainPID --value trapster)")"
 echo

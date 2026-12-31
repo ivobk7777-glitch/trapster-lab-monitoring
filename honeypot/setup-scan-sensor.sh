@@ -8,9 +8,11 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NFT_SRC="$HERE/scan-sensor.nft"
+# shellcheck source=appliance/lib.sh
+. "$HERE/../appliance/lib.sh"
+NFT_REPO="$HERE/scan-sensor.nft"
 UNIT_SRC="$HERE/hp-scan-sensor.service"
-ALLOY_SRC="$HERE/config.alloy"
+ALLOY_REPO="$HERE/config.alloy"
 NFT_DEST=/etc/hp-scan-sensor/scan-sensor.nft
 UNIT_DEST=/etc/systemd/system/hp-scan-sensor.service
 ALLOY_DEST=/etc/alloy/config.alloy
@@ -24,7 +26,14 @@ trap 'echo "STOP: unexpected error on line $LINENO (exit $?)." >&2' ERR
 
 echo "== 1. Preflight (nothing is changed yet)"
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
-for f in "$NFT_SRC" "$UNIT_SRC" "$ALLOY_SRC"; do [ -f "$f" ] || die "missing $f (git pull?)"; done
+for f in "$NFT_REPO" "$UNIT_SRC" "$ALLOY_REPO"; do [ -f "$f" ] || die "missing $f (git pull?)"; done
+# The repo files are the lab's; on a one-box appliance they are adapted here (appliance/lib.sh).
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+NFT_SRC="$WORK/scan-sensor.nft"
+ALLOY_SRC="$WORK/config.alloy"
+hp_render_sensor "$NFT_REPO" > "$NFT_SRC"
+hp_render_alloy "$ALLOY_REPO" > "$ALLOY_SRC"
 NFT="$(command -v nft || true)"
 [ -n "$NFT" ] || die "nft not found: sudo apt-get install -y nftables (installs the tool only; nothing is enabled)"
 [ "$NFT" = /usr/sbin/nft ] || echo "  note: nft is at $NFT, the unit uses /usr/sbin/nft"
@@ -116,7 +125,7 @@ if grep -q '^user:alloy:r' <<< "$(getfacl -p "$LOG" 2>/dev/null)"; then ok "allo
 echo
 if [ "$FAIL" -eq 0 ]; then
   echo "OK: scan sensor installed. Trapster unchanged; scan packets go to Loki as job=\"trapster-sensor\"."
-  echo "Test from Kali:  sudo nmap -sS -p 21,22,23,80,389,443,636,873,1433,3306,3389,5432,5900 192.168.20.10"
+  echo "Test from Kali:  sudo nmap -sS -p 21,22,23,80,389,443,636,873,1433,3306,3389,5432,5900 $HP_DECOY_HOST"
   echo "Then on log-server01 / Grafana: dashboard section 'Packet-level scan sensor', email 'Honeypot scanned'."
   echo "Backup: $BACKUP   Undo: sudo bash honeypot/rollback-scan-sensor.sh"
 else

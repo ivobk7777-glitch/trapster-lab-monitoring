@@ -1,0 +1,32 @@
+#!/usr/sbin/nft -f
+# Firewall for the one-box appliance: decoy and management live on the same machine.
+# Installed to /etc/hp-firewall/hp-firewall.nft by appliance/setup-appliance.sh, which fills in
+# the @...@ values, and loaded by hp-firewall.service. It replaces ufw, which the lab VMs use.
+#
+# Decoy side: attackers reach the decoy, and the management ports answer exactly like any closed
+# port (TCP reset). Dropping them instead would make them stand out in a port scan.
+# Management side: only SSH, Grafana and the management page.
+# The scan sensor has its own table at priority -10, so it still sees every packet first.
+
+table inet hp_firewall
+delete table inet hp_firewall
+
+table inet hp_firewall {
+	chain input {
+		type filter hook input priority 0; policy drop;
+
+		iifname "lo" accept
+		iifname "@DECOY_IF@" tcp dport { @ADMIN_PORTS@ } reject with tcp reset
+		iifname "@DECOY_IF@" accept
+
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		iifname "@MGMT_IF@" udp dport { 68, 546 } accept
+		iifname "@MGMT_IF@" tcp dport { 22, @SSH_PORT@, 3000, 8443 } accept
+	}
+
+	# The appliance never routes between the decoy and the management network.
+	chain forward {
+		type filter hook forward priority 0; policy drop;
+	}
+}

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Runs before Trapster starts (ExecStartPre). Trapster binds to the address of the interface in its
+# config, but if that interface has no address it silently binds to 0.0.0.0 instead. On one box that
+# would put the decoy's services on the management network, so refuse to start until the address is there.
+set -euo pipefail
+
+CONF="${1:-/opt/trapster-community/trapster.generated.conf}"
+NIC="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("interface") or "")' "$CONF")"
+[ -n "$NIC" ] || { echo "no interface in $CONF: Trapster would listen on every address" >&2; exit 1; }
+for _ in $(seq 1 60); do
+  if grep -q 'inet ' <<< "$(ip -4 -o addr show dev "$NIC" scope global 2>/dev/null)"; then exit 0; fi
+  sleep 1
+done
+echo "$NIC has no IPv4 address after 60 s: Trapster would listen on every address, so it is not started" >&2
+exit 1

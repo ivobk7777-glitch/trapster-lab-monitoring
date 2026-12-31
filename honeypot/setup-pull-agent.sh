@@ -8,7 +8,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-LOG_HOST=192.168.20.20
+# shellcheck source=appliance/lib.sh
+. "$HERE/../appliance/lib.sh"
+LOG_HOST="$HP_LOG_HOST"
 LOG_PORT=8443
 CA=/etc/hp-pull/log-server.pem
 STATE=/var/lib/hp-pull

@@ -6,6 +6,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=appliance/lib.sh
+. "$HERE/../appliance/lib.sh"
 RULE_SRC="$HERE/grafana/provisioning/alerting/trapster-alerts.yaml"
 RULE_DEST=/etc/grafana/provisioning/alerting/trapster-alerts.yaml
 BAK="$RULE_DEST.$(date +%Y%m%d-%H%M%S).bak"
@@ -28,7 +30,7 @@ echo "  recipients kept ($N address(es))"   # the address itself is not printed
 
 echo "== 3. Install the new rules (backup: $BAK)"
 cp -a "$RULE_DEST" "$BAK"
-sed "s|__ALERT_EMAIL__|$TO|" "$RULE_SRC" > "$RULE_DEST.tmp"
+hp_render_rules "$RULE_SRC" | sed "s|__ALERT_EMAIL__|$TO|" > "$RULE_DEST.tmp"
 grep -qF "addresses: $TO" "$RULE_DEST.tmp" || { rm -f "$RULE_DEST.tmp"; die "could not write the recipients into the rules"; }
 install -o root -g grafana -m 0640 "$RULE_DEST.tmp" "$RULE_DEST"
 rm -f "$RULE_DEST.tmp"

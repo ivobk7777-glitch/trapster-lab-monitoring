@@ -5,6 +5,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=appliance/lib.sh
+. "$HERE/../appliance/lib.sh"
 export DEBIAN_FRONTEND=noninteractive
 LOG=/var/log/trapster-community.log
 
@@ -33,7 +35,9 @@ systemctl enable hp-wait-timesync.service >/dev/null
 echo "  hp-wait-timesync installed and enabled"
 
 echo "== 4/6 Alloy config"
-install -o root -g alloy -m 0640 "$HERE/config.alloy" /etc/alloy/config.alloy
+hp_render_alloy "$HERE/config.alloy" > /etc/alloy/config.alloy
+chown root:alloy /etc/alloy/config.alloy
+chmod 0640 /etc/alloy/config.alloy
 install -d -m 0755 /etc/systemd/system/alloy.service.d
 install -o root -g root -m 0644 "$HERE/alloy-time-sync.conf" /etc/systemd/system/alloy.service.d/10-time-sync.conf
 systemctl daemon-reload
@@ -50,5 +54,5 @@ sleep 5
 systemctl is-active alloy
 systemctl --no-pager --lines=8 status alloy || true
 echo
-echo "Done. Alloy tails $LOG and pushes to http://192.168.20.20:3100."
+echo "Done. Alloy tails $LOG and pushes to http://$HP_LOG_HOST:3100."
 echo "Check on log-server01: curl -s 'http://127.0.0.1:3100/loki/api/v1/label/logtype/values'"

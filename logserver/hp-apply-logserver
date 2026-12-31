@@ -19,6 +19,10 @@ BEGIN="# BEGIN honeypot email alerts"
 END="# END honeypot email alerts"
 WORK=""
 REPORTED=""
+# On the one-box appliance: the management address (appliance/setup-appliance.sh).
+HP_PUBLIC_HOST=192.168.20.20
+# shellcheck disable=SC1091
+if [ -f /etc/honeypot-appliance.env ]; then . /etc/honeypot-appliance.env; fi
 
 record() { printf '%s\n' "$1" > "$RESULT" 2>/dev/null || true; chmod 644 "$RESULT" 2>/dev/null || true; }
 die() { echo "STOP: $*" >&2; record "STOP: $*"; REPORTED=1; exit 1; }
@@ -100,7 +104,7 @@ sed "/^$BEGIN\$/,/^$END\$/d" "$ENVFILE" > "$WORK/env"
   if [ "$PORT" != 465 ]; then printf '%s\n' "GF_SMTP_STARTTLS_POLICY='MandatoryStartTLS'"; fi
   printf '%s\n' "GF_SMTP_USER='$SMTP_USER'" "GF_SMTP_PASSWORD='$NEW_PASS'" \
     "GF_SMTP_FROM_ADDRESS='$SMTP_USER'" "GF_SMTP_FROM_NAME='Honeypot appliance'" \
-    "GF_SERVER_ROOT_URL='http://192.168.20.20:3000/'" "$END"
+    "GF_SERVER_ROOT_URL='http://$HP_PUBLIC_HOST:3000/'" "$END"
 } >> "$WORK/env"
 unset NEW_PASS
 
